@@ -53,7 +53,13 @@ The percent is of the limit Claude Code compacts against (the model's context li
 
 ## Install
 
-Needs Claude Code 2.1.305 or later: say-it-once is a mod. From a clone of this repository:
+Needs Claude Code 2.1.305 or later: say-it-once is a mod. In Claude Code:
+
+```
+/plugin install say-it-once --marketplace Dhana009/say-it-once
+```
+
+Or from a clone of this repository, which also checks your Claude Code version first:
 
 ```
 sh install.sh
