@@ -1,8 +1,11 @@
 import type { CommandRunResult, EngineInterface, Register, SessionMessage } from 'claude-code'
 
-// armed: watching the fill. nudged: handoff asked for. ready: handoff on disk.
+// say-it-once, the compaction part. Built on KHAEntertainment/handoff (MIT): see CREDITS.md.
+//
+// armed: watching the fill. offered: past the notice mark, the agent picks a safe point to write the handoff.
+// nudged: past the hard mark, the handoff asked for now. ready: handoff on disk.
 // cooling: just compacted, waiting for the fill to drop before watching again.
-type Phase = 'armed' | 'nudged' | 'ready' | 'cooling'
+type Phase = 'armed' | 'offered' | 'nudged' | 'ready' | 'cooling'
 
 const REMIND_AFTER_STEPS = 30
 const END_TURN_EVERY_STEPS = 10
@@ -11,9 +14,21 @@ const DIGEST_FILES = 25
 const DIGEST_COMMANDS = 8
 // Marks a compaction this mod started, so its own hook lets it through.
 const OWN_COMPACT = 'A resume handoff was just written to'
+const TAG = '[say-it-once]'
+// The step between notices inside the free range, in percent.
+const NOTICE_STEP = 5
+// A note this mod gave within this long of a compaction counts as that compaction's note (see the SessionStart backstop).
+const NOTE_WINDOW_MS = 60 * 1000
 
-let threshold = 80
+// The three marks of decision 0002, as settings: notice, end of the free choice, hard stop.
+let notice = 50
+let pickUntil = 65
+let hard = 70
 let isAuto = true
+// The 5% step of the last notice given in the free range.
+let lastStep = 0
+// When this mod last handed the agent a note or prompt about a compaction.
+let lastNoteAt = 0
 
 let phase: Phase = 'armed'
 let nudgedAt = 0
@@ -22,7 +37,6 @@ let hasChased = false
 // Tool calls made after the handoff was found: work the handoff does not cover.
 let stepsSinceReady = 0
 let handoff = ''
-let isTraycer = false
 let isCompacting = false
 // Set while a compaction this mod queued through the command is still to arrive.
 let isOwnPending = false
@@ -50,17 +64,14 @@ async function fill($: EngineInterface) {
   return { tokens: context.tokens, of: limit.tokens, percent: Math.round((context.tokens / limit.tokens) * 100) }
 }
 
+// Where this mod keeps its files: ~/.claude/say-it-once/.
+async function folder($: EngineInterface) {
+  return `${(await $.env.get('HOME')) ?? '~'}/.claude/say-it-once`
+}
+
 async function locate($: EngineInterface) {
-  const home = (await $.env.get('HOME')) ?? '~'
-  const epic = await $.env.get('TRAYCER_EPIC_ID')
   const session = await $.session.id().catch(() => 'session')
-  isTraycer = epic !== undefined && epic !== ''
-  if (isTraycer) {
-    const agent = (await $.env.get('TRAYCER_AGENT_ID')) ?? session
-    handoff = `${home}/.traycer/epics/${epic}/artifacts/session-handoff-${agent.slice(0, 8)}/index.md`
-  } else {
-    handoff = `${home}/.claude/handoffs/${session}.md`
-  }
+  handoff = `${await folder($)}/${session}.md`
 }
 
 async function isWritten($: EngineInterface) {
@@ -72,15 +83,11 @@ async function isWritten($: EngineInterface) {
 const fullness = (percent: number, tokens: number, of: number) =>
   `This session's context window is ${percent}% full (${tokens.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} tokens) and will be compacted soon.`
 
-const ask = (lead: string) =>
+// What the handoff holds and how to finish it: KHA's six parts plus part 7 (design.md, "The handoff").
+const outline = () =>
   [
-    `[context-handoff] ${lead} Compaction keeps the conversation text only in part and drops tool inputs and outputs entirely.`,
-    '',
-    `Pause at the next safe point (no half-applied edit, no command still running), then write yourself a resume handoff at exactly this path, replacing any earlier one:`,
     `  ${handoff}`,
-    isTraycer
-      ? 'That is a Traycer artifact: start it with frontmatter `kind: spec` and `title: "Session handoff: <task>"`.'
-      : 'Create the folder if it is missing.',
+    'Replace any earlier one. Create the folder if it is missing.',
     '',
     'Write it for a reader who has none of this conversation:',
     '1. Goal: the end state, who asked for it, and any reply you still owe (agent id, responseId).',
@@ -89,6 +96,7 @@ const ask = (lead: string) =>
     '4. Tried and ruled out: each approach that failed, and why.',
     '5. Next steps: ordered and concrete, with paths and commands, so step 1 can start at once.',
     '6. Must survive: instructions and constraints from the user or orchestrator, things not to do, steps only the owner may take, waits or timers in progress.',
+    '7. Agreed with the user: each decision the user made in this session, quoted in their own words, with what it settled.',
     'Point to what git or a file already records rather than copying it.',
     '',
     isAuto
@@ -96,36 +104,45 @@ const ask = (lead: string) =>
       : 'When it is written, tell the user it is ready so they can compact, then wait.',
   ].join('\n')
 
-// The i-have-adhd plugin's always-on marker. While it exists, a compaction ends with a reminder to follow
-// the rules: its full ruleset is injected at session start, then buried under other injections.
-const ADHD_REMINDER =
-  'ADHD mode is active: follow the i-have-adhd rules (start with the next action, number the steps, end with one next action).'
+const KEEPS = 'Compaction keeps the conversation text only in part and drops tool inputs and outputs entirely.'
 
-async function adhdReminder($: EngineInterface): Promise<string | undefined> {
-  try {
-    const home = (await $.env.get('HOME')) ?? '~'
-    await $.fs.stat(`${home}/.claude/.i-have-adhd-always`)
-    return ADHD_REMINDER
-  } catch {
-    return undefined
-  }
-}
+// The hard stop, and a /compact held for a handoff: write it at the next safe point, now.
+const ask = (lead: string) =>
+  [
+    `${TAG} ${lead} ${KEEPS}`,
+    '',
+    'Pause at the next safe point (no half-applied edit, no command still running), then write yourself a resume handoff at exactly this path:',
+    outline(),
+  ].join('\n')
+
+// The notice mark: the agent picks its own moment, before the end of the free choice.
+const offer = (lead: string) =>
+  [
+    `${TAG} ${lead} ${KEEPS}`,
+    '',
+    `From now until ${pickUntil}% full, pick a safe point to hand off: not in the middle of hard work, no half-applied edit, no command still running. A quiet moment is best, such as a task just finished or a question just answered. If the work is light, hand off now rather than later.`,
+    'At that point, write yourself a resume handoff at exactly this path:',
+    outline(),
+    '',
+    `At ${hard}% you will be asked to stop and write it at once.`,
+  ].join('\n')
+
+const step = (percent: number) => Math.floor(percent / NOTICE_STEP) * NOTICE_STEP
 
 const pointer = () =>
-  `[context-handoff] The context was just compacted. Your resume handoff is at ${handoff}. Read it in full before doing anything else.`
+  `${TAG} The context was just compacted. Your resume handoff is at ${handoff}. Read it in full before doing anything else.`
 
-// A compaction finished lately and the window is well under the threshold: nothing worth a handoff.
+// A compaction finished lately and the window is well under the notice mark: nothing worth a handoff.
 async function justCompacted($: EngineInterface) {
   if (lastCompactAt === 0 || (await $.clock.now()) - lastCompactAt > RECENT_COMPACT_MS) return false
   const now = await fill($).catch(() => undefined)
-  return now !== undefined && now.percent < threshold - 5
+  return now !== undefined && now.percent < notice - 5
 }
 
-// Every compact event the mod sees, kept in ~/.claude/handoffs/.compact-events-<session>.json, so a
+// Every compact event the mod sees, kept in ~/.claude/say-it-once/.compact-events-<session>.json, so a
 // compaction nobody asked for can be traced to its source. Best effort: never fails the compaction.
 async function logCompact($: EngineInterface, e: { trigger?: string; instructions?: string }, outcome: string) {
   try {
-    const home = (await $.env.get('HOME')) ?? '~'
     const session = await $.session.id().catch(() => 'session')
     const now = await fill($).catch(() => undefined)
     compactLog.push({
@@ -141,49 +158,71 @@ async function logCompact($: EngineInterface, e: { trigger?: string; instruction
       sinceLastCompactMs: lastCompactAt === 0 ? null : (await $.clock.now()) - lastCompactAt,
     })
     if (compactLog.length > MAX_LOGGED) compactLog.shift()
-    await $.fs.write(`${home}/.claude/handoffs/.compact-events-${session.slice(0, 8)}.json`, JSON.stringify(compactLog, null, 1))
+    await $.fs.write(`${await folder($)}/.compact-events-${session.slice(0, 8)}.json`, JSON.stringify(compactLog, null, 1))
   } catch {
     // diagnostics only
   }
 }
 
-async function check($: EngineInterface) {
-  if (phase !== 'armed' && phase !== 'cooling') return undefined
-  const now = await fill($)
-  if (now === undefined) return undefined
-  if (phase === 'cooling') {
-    if (now.percent < threshold - 5) phase = 'armed'
-    return undefined
-  }
-  if (now.percent < threshold) return undefined
+// Starts a handoff request: the path, and the counters the later steps read.
+async function begin($: EngineInterface) {
   await locate($)
-  phase = 'nudged'
   nudgedAt = await $.clock.now()
   stepsSinceNudge = 0
   hasChased = false
   stepsSinceReady = 0
-  $.ui.log(`context ${now.percent}% full: asked for a handoff at ${handoff}`)
-  return ask(fullness(now.percent, now.tokens, now.of))
+}
+
+// The 50/65/70 range (decision 0002), read after each tool call and each prompt.
+async function check($: EngineInterface) {
+  if (phase !== 'armed' && phase !== 'cooling' && phase !== 'offered') return undefined
+  const now = await fill($)
+  if (now === undefined) return undefined
+  if (phase === 'cooling') {
+    if (now.percent < notice - 5) phase = 'armed'
+    return undefined
+  }
+  if (now.percent < notice) return undefined
+  const lead = fullness(now.percent, now.tokens, now.of)
+  if (now.percent >= hard) {
+    if (phase === 'armed') await begin($)
+    phase = 'nudged'
+    $.ui.log(`context ${now.percent}% full: hard stop, asked for a handoff at ${handoff}`)
+    return ask(`${lead} This is the hard stop.`)
+  }
+  if (phase === 'armed') {
+    await begin($)
+    phase = 'offered'
+    lastStep = step(now.percent)
+    $.ui.log(`context ${now.percent}% full: the agent may hand off at a safe point, to ${handoff}`)
+    return offer(lead)
+  }
+  if (step(now.percent) <= lastStep) return undefined
+  lastStep = step(now.percent)
+  return now.percent >= pickUntil
+    ? `${TAG} The context window is ${now.percent}% full: the free choice has ended. Finish the step you are on, then write the handoff at ${handoff} as outlined at ${notice}%, and end your turn with the single line "Handoff written." At ${hard}% you must stop at once.`
+    : `${TAG} The context window is ${now.percent}% full. Hand off at the next safe point before ${pickUntil}%: the handoff goes to ${handoff}, as outlined at ${notice}%.`
 }
 
 async function afterStep($: EngineInterface) {
   if (phase === 'ready') {
     stepsSinceReady += 1
     return isAuto && stepsSinceReady % END_TURN_EVERY_STEPS === 0
-      ? `[context-handoff] You have made ${stepsSinceReady} tool calls since writing the handoff at ${handoff}, and it does not cover them. Add what changed to it, then end your turn with the single line "Handoff written." so the session can compact.`
+      ? `${TAG} You have made ${stepsSinceReady} tool calls since writing the handoff at ${handoff}, and it does not cover them. Add what changed to it, then end your turn with the single line "Handoff written." so the session can compact.`
       : undefined
   }
+  if (phase === 'offered' && (await isWritten($))) phase = 'nudged'
   if (phase !== 'nudged') return check($)
   if (await isWritten($)) {
     phase = 'ready'
     stepsSinceReady = 0
     return isAuto
-      ? `[context-handoff] Handoff found at ${handoff}. End your turn now with the single line "Handoff written."`
-      : `[context-handoff] Handoff found at ${handoff}. Tell the user it is ready to compact.`
+      ? `${TAG} Handoff found at ${handoff}. End your turn now with the single line "Handoff written."`
+      : `${TAG} Handoff found at ${handoff}. Tell the user it is ready to compact.`
   }
   stepsSinceNudge += 1
   return stepsSinceNudge === REMIND_AFTER_STEPS
-    ? `[context-handoff] Reminder: the handoff asked for earlier is still missing at ${handoff}. Pause at the next safe point and write it.`
+    ? `${TAG} Reminder: the handoff asked for earlier is still missing at ${handoff}. Pause at the next safe point and write it.`
     : undefined
 }
 
@@ -198,7 +237,7 @@ async function compactAndResume($: EngineInterface, attempt: number): Promise<vo
   } catch (error) {
     failure = String(error)
   }
-  // A headless session (the SDK, a Traycer agent) compacts only through the command.
+  // A headless session (the SDK) compacts only through the command.
   if (failure !== undefined && /headless/.test(failure)) {
     isOwnPending = true
     failure = await $.command.run({ command: 'compact', args: instructions }).then(
@@ -220,9 +259,9 @@ async function compactAndResume($: EngineInterface, attempt: number): Promise<vo
   }
   phase = 'cooling'
   lastCompactAt = await $.clock.now()
-  const reminder = await adhdReminder($)
+  lastNoteAt = lastCompactAt
   await $.prompt.submit({
-    text: `The context was compacted. Read your handoff at ${handoff} in full, then carry on from its next steps. If it says the task is finished or you are waiting on someone, do nothing more. Nobody is waiting for a reply to this message.${reminder === undefined ? '' : ` ${reminder}`}`,
+    text: `The context was compacted. Read your handoff at ${handoff} in full, then carry on from its next steps. If it says the task is finished or you are waiting on someone, do nothing more. Nobody is waiting for a reply to this message.`,
   })
 }
 
@@ -271,12 +310,8 @@ const leadFor = (typed: string, isPerson: boolean) => {
 
 // A compaction held for a handoff: the request goes out as a prompt of its own, once the skip reply has landed.
 async function askFirst($: EngineInterface, lead: string) {
-  await locate($)
+  await begin($)
   phase = 'nudged'
-  nudgedAt = await $.clock.now()
-  stepsSinceNudge = 0
-  stepsSinceReady = 0
-  hasChased = false
   $.clock.after(500, () => void $.prompt.submit({ text: ask(lead) }))
 }
 
@@ -296,7 +331,7 @@ const noteFor = (hasHandoff: boolean, messages: readonly SessionMessage[]) => {
     const record = digest(messages)
     return record === undefined
       ? undefined
-      : `[context-handoff] The context was compacted before a handoff was written. This is a mechanical record of the tool work before it, not a summary of intent:\n${record}\nRead a file again before you edit it.`
+      : `${TAG} The context was compacted before a handoff was written. This is a mechanical record of the tool work before it, not a summary of intent:\n${record}\nRead a file again before you edit it.`
   }
   if (stepsSinceReady === 0) return pointer()
   const since = digest(messages, stepsSinceReady)
@@ -308,18 +343,12 @@ const noteFor = (hasHandoff: boolean, messages: readonly SessionMessage[]) => {
   ].join('\n')
 }
 
-// After a compaction this mod did not start: wait for the fill to drop, send the ADHD reminder, return the note.
+// After a compaction this mod did not start: wait for the fill to drop, return the note.
 async function afterOther($: EngineInterface, hasHandoff: boolean, messages: readonly SessionMessage[]) {
   const note = noteFor(hasHandoff, messages)
   phase = 'cooling'
   lastCompactAt = await $.clock.now()
-  // The compaction gets no resume prompt, so the reminder is sent on its own, after the session-start
-  // injections. It is a prompt of its own, so the agent answers it.
-  const reminder = await adhdReminder($)
-  if (reminder !== undefined) {
-    const text = `[context-handoff] The context was compacted. ${reminder} Nobody is waiting for a reply to this message: if you were mid-task, carry on; otherwise answer in one line.`
-    $.clock.after(750, () => void $.prompt.submit({ text }))
-  }
+  if (note !== undefined) lastNoteAt = lastCompactAt
   return note
 }
 
@@ -335,15 +364,34 @@ async function compactTyped($: EngineInterface, run: () => Promise<CommandRunRes
 }
 
 export const register: Register = (on, options) => {
-  threshold = typeof options.thresholdPercent === 'number' ? options.thresholdPercent : 80
+  const percent = (value: unknown, fallback: number) => (typeof value === 'number' ? value : fallback)
+  notice = percent(options.noticePercent, 50)
+  pickUntil = percent(options.pickUntilPercent, 65)
+  hard = percent(options.hardPercent, 70)
   isAuto = options.autoCompact !== false
 
   // One small file naming the last session that loaded the mod: the only sign outside the debug log.
   on('session.start', async ($, e, next) => {
-    const home = (await $.env.get('HOME')) ?? '~'
-    const loaded = { session: await $.session.id(), agent: await $.env.get('TRAYCER_AGENT_ID'), at: await $.clock.now(), threshold, isAuto }
-    await $.fs.write(`${home}/.claude/handoffs/.last-loaded.json`, JSON.stringify(loaded)).catch(() => undefined)
+    const loaded = { session: await $.session.id(), at: await $.clock.now(), notice, pickUntil, hard, isAuto }
+    await $.fs.write(`${await folder($)}/.last-loaded.json`, JSON.stringify(loaded)).catch(() => undefined)
     return next(e)
+  })
+
+  // The safety net: Claude Code can compact by itself without telling this mod (the session.compact note below
+  // never runs then). SessionStart fires after every compaction, so a handoff on disk is pointed at here,
+  // unless this mod already gave this compaction its own note or resume prompt.
+  on('classic.SessionStart', async ($, e, next) => {
+    const done = await next(e)
+    if (e.source !== 'compact') return done
+    const now = await $.clock.now()
+    if (lastNoteAt !== 0 && now - lastNoteAt < NOTE_WINDOW_MS) return done
+    await locate($)
+    const stat = await $.fs.stat(handoff).catch(() => undefined)
+    if (stat === undefined || stat.kind !== 'file' || stat.size <= 200) return done
+    phase = 'cooling'
+    lastCompactAt = now
+    lastNoteAt = now
+    return { ...done, additionalContext: [...(done.additionalContext ?? []), pointer()] }
   })
 
   on('tool.call', async ($, e, next) => {
@@ -361,7 +409,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     if (e.agentId !== undefined || e.reason !== 'answer') return done
-    if (phase === 'nudged' && (await isWritten($))) phase = 'ready'
+    if ((phase === 'offered' || phase === 'nudged') && (await isWritten($))) phase = 'ready'
     if (phase === 'ready' && isAuto) $.clock.after(750, () => void compactAndResume($, 1))
     // The turn ended with the handoff still missing: ask once more, as a prompt of its own.
     if (phase === 'nudged' && isAuto && !hasChased) {
@@ -387,7 +435,7 @@ export const register: Register = (on, options) => {
       isOwnPending = false
       return routed(() => next(e))
     }
-    const hasHandoff = (phase === 'nudged' || phase === 'ready') && (await isWritten($))
+    const hasHandoff = (phase === 'offered' || phase === 'nudged' || phase === 'ready') && (await isWritten($))
     if (/^now\b/i.test(typed)) {
       // `/compact now` skips waiting for a handoff, but one already on disk is still pointed at.
       await logCompact($, seen, 'now')
@@ -401,7 +449,7 @@ export const register: Register = (on, options) => {
     if (typed === '' && (await justCompacted($))) {
       // See session.compact below: a stray bare /compact right after a compaction is not worth a handoff.
       await logCompact($, seen, 'ignored: just compacted')
-      $.ui.log('ignored a bare /compact right after a compaction; the context is well under the threshold')
+      $.ui.log('ignored a bare /compact right after a compaction; the context is well under the notice mark')
       return { text: IGNORED }
     }
     await logCompact($, seen, 'asked for a handoff')
@@ -409,7 +457,7 @@ export const register: Register = (on, options) => {
     return { text: held() }
   })
 
-  // Any compaction this mod did not start: the threshold's, or a typed /compact.
+  // Any compaction this mod did not start: Claude Code's own, or a typed /compact.
   on('session.compact', async ($, e, next) => {
     if (e.agentId !== undefined || e.trigger === 'precompute') return next(e)
     if (isRouted) {
@@ -423,7 +471,7 @@ export const register: Register = (on, options) => {
       isOwnPending = false
       return next(e)
     }
-    const hasHandoff = (phase === 'nudged' || phase === 'ready') && (await isWritten($))
+    const hasHandoff = (phase === 'offered' || phase === 'nudged' || phase === 'ready') && (await isWritten($))
     let pass = e
     if (e.trigger === 'manual') {
       const typed = (e.instructions ?? '').trim()
@@ -437,13 +485,13 @@ export const register: Register = (on, options) => {
         // A bare /compact right after a compaction, with the context nearly empty: one arrived 2s after our
         // own compaction, source unexplained. It is not worth a handoff.
         await logCompact($, e, 'ignored: just compacted')
-        $.ui.log('ignored a bare /compact right after a compaction; the context is well under the threshold')
-        return { skip: 'context-handoff: ignored a /compact right after a compaction (the context is nearly empty). Type /compact now to force one.' }
+        $.ui.log('ignored a bare /compact right after a compaction; the context is well under the notice mark')
+        return { skip: 'say-it-once: ignored a /compact right after a compaction (the context is nearly empty). Type /compact now to force one.' }
       } else if (!hasHandoff) {
         await logCompact($, e, 'asked for a handoff')
         // This event carries no origin, so the prompt never says the user asked: only command.run can tell.
         await askFirst($, leadFor(typed, false))
-        return { skip: `context-handoff: ${held()}` }
+        return { skip: `say-it-once: ${held()}` }
       }
     }
     const done = await next(pass)

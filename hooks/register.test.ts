@@ -18,6 +18,110 @@ test('says nothing below the threshold', async ($, on) => {
   expect(ran.context).toBeUndefined()
 })
 
+// The 50/65/70 range (decision 0002): a notice at 50%, the agent picks a safe point until 65%, a hard stop at 70%.
+// Each test names the harm it guards against.
+const climb = (on: On) => {
+  const s = { tokens: 0 }
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: s.tokens, window: 1_000_000, percent: Math.round(s.tokens / 10_000) }, rateLimits: [] } }))
+  bash(on)
+  on('ui.log', () => ({ value: undefined }))
+  on('fs.stat', () => ({ deny: 'ENOENT' }))
+  return s
+}
+const at = async ($: any, s: { tokens: number }, percent: number) => {
+  s.tokens = percent * 10_000
+  return (await $.tool.call({ tool: 'Bash', command: 'ls' })).context?.[0] as string | undefined
+}
+
+test('below 50% the agent is left alone (harm: noise while there is room)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  const s = climb(on)
+  expect(await at($, s, 49)).toBeUndefined()
+})
+
+test('at 50% the agent is told the fill, the path, the outline and that it picks the moment (harm: a handoff mid-edit)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  const s = climb(on)
+  const note = await at($, s, 50)
+  expect(note).toMatch(/50% full/)
+  expect(note).toMatch(/\/h\/\.claude\/say-it-once\/sess-1\.md/)
+  expect(note).toMatch(/safe point/)
+  expect(note).toMatch(/65%/)
+  expect(note).toMatch(/Agreed with the user/)
+  expect(note).not.toMatch(/hard stop/i)
+})
+
+test('between 50% and 65% one short notice per 5% step, none in between (harm: a note on every tool call)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  const s = climb(on)
+  await at($, s, 50)
+  expect(await at($, s, 53)).toBeUndefined()
+  const n55 = await at($, s, 55)
+  expect(n55).toMatch(/55% full/)
+  expect(n55).not.toMatch(/Agreed with the user/)
+  expect(await at($, s, 57)).toBeUndefined()
+  expect(await at($, s, 60)).toMatch(/60% full/)
+})
+
+test('at 65% the free choice ends: finish the step, then write it (harm: drifting into the hard stop)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  const s = climb(on)
+  await at($, s, 50)
+  const n65 = await at($, s, 65)
+  expect(n65).toMatch(/65% full/)
+  expect(n65).toMatch(/free choice has ended/)
+})
+
+test('at 70% the hard stop asks for the handoff now, once (harm: Claude Code compacting first)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  const s = climb(on)
+  await at($, s, 50)
+  const n70 = await at($, s, 70)
+  expect(n70).toMatch(/70% full/)
+  expect(n70).toMatch(/hard stop/i)
+  expect(n70).toMatch(/Agreed with the user/)
+  expect(await at($, s, 72)).toBeUndefined()
+})
+
+test('a handoff written in the free range is found and compacted (harm: the agent\'s own choice ignored)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  const clock = mock.clock(on, { now: 5000 })
+  const s = { tokens: 550_000, isOnDisk: false }
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: s.tokens, window: 1_000_000, percent: 55 }, rateLimits: [] } }))
+  bash(on)
+  on('ui.log', () => ({ value: undefined }))
+  on('fs.stat', () => (s.isOnDisk ? { value: { kind: 'file' as const, size: 4000, mtimeMs: 6000, isLink: false } } : { deny: 'ENOENT' }))
+  const compactions: (string | undefined)[] = []
+  on('session.compact', (_, e) => {
+    compactions.push(e.instructions)
+    return { messages: [{ role: 'user' as const, text: 'summary', toolUses: [] }] }
+  })
+  on('turn.complete', () => ({ text: '' }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  s.isOnDisk = true
+  const found = await $.tool.call({ tool: 'Bash', command: 'ls' })
+  expect(found.context?.[0]).toMatch(/Handoff found/)
+  await $.turn.complete({ answer: 'Handoff written.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  await clock.advance(800)
+  expect(compactions).toHaveLength(1)
+})
+
+test('the three marks are settings (harm: numbers fixed in code)', { options: { noticePercent: 30, pickUntilPercent: 40, hardPercent: 45 } }, async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  const s = climb(on)
+  expect(await at($, s, 29)).toBeUndefined()
+  expect(await at($, s, 30)).toMatch(/30% full/)
+  expect(await at($, s, 40)).toMatch(/free choice has ended/)
+  expect(await at($, s, 45)).toMatch(/hard stop/i)
+})
+
 test('asks for a handoff once, at a path outside the repo', async ($, on) => {
   mock.env(on, { HOME: '/h' })
   mock.clock(on, { now: 5000 })
@@ -26,19 +130,9 @@ test('asks for a handoff once, at a path outside the repo', async ($, on) => {
   on('fs.stat', () => ({ deny: 'ENOENT' }))
   const first = await $.tool.call({ tool: 'Bash', command: 'ls' })
   expect(first.context?.[0]).toMatch(/85% full/)
-  expect(first.context?.[0]).toMatch(/\/h\/\.claude\/handoffs\/.+\.md/)
+  expect(first.context?.[0]).toMatch(/\/h\/\.claude\/say-it-once\/.+\.md/)
   const second = await $.tool.call({ tool: 'Bash', command: 'ls' })
   expect(second.context).toBeUndefined()
-})
-
-test('under Traycer the handoff is an artifact of the epic', async ($, on) => {
-  mock.env(on, { HOME: '/h', TRAYCER_EPIC_ID: 'epic-1', TRAYCER_AGENT_ID: 'abcdef1234567890' })
-  mock.clock(on, { now: 5000 })
-  usage(on, 850_000)
-  bash(on)
-  const ran = await $.tool.call({ tool: 'Bash', command: 'ls' })
-  expect(ran.context?.[0]).toMatch(/\/h\/\.traycer\/epics\/epic-1\/artifacts\/session-handoff-abcdef12\/index\.md/)
-  expect(ran.context?.[0]).toMatch(/kind: spec/)
 })
 
 test('a subagent call is left alone', async ($, on) => {
@@ -82,9 +176,9 @@ test('handoff written, turn ends: compacts, then sends the resume prompt', async
   expect(compactions).toHaveLength(0)
   await clock.advance(800)
   expect(compactions).toHaveLength(1)
-  expect(compactions[0]).toMatch(/\/h\/\.claude\/handoffs\//)
+  expect(compactions[0]).toMatch(/\/h\/\.claude\/say-it-once\//)
   expect(prompts).toHaveLength(1)
-  expect(prompts[0]).toMatch(/Read your handoff at \/h\/\.claude\/handoffs\//)
+  expect(prompts[0]).toMatch(/Read your handoff at \/h\/\.claude\/say-it-once\//)
 })
 
 test('a compaction with no handoff gets a record of the tool work', async ($, on) => {
@@ -121,7 +215,7 @@ test('a threshold compaction after the handoff points at it', async ($, on) => {
   on('session.compact', () => ({ messages: [{ role: 'user' as const, text: 'summary', toolUses: [] }] }))
   await $.tool.call({ tool: 'Bash', command: 'ls' })
   const done = await $.session.compact({ trigger: 'auto', messages: [{ role: 'user', text: 'go', toolUses: [] }] })
-  expect(done.messages?.[1]?.text).toMatch(/resume handoff is at \/h\/\.claude\/handoffs\//)
+  expect(done.messages?.[1]?.text).toMatch(/resume handoff is at \/h\/\.claude\/say-it-once\//)
 })
 
 test('turn ends with the handoff missing: asks once more as a prompt', async ($, on) => {
@@ -222,7 +316,7 @@ test('a typed /compact with no handoff asks for one, then compacts once it is wr
   await clock.advance(600)
   expect(prompts[0]).toMatch(/A \/compact command arrived for this session\./)
   expect(prompts[0]).toMatch(/cannot tell whether the user typed it/)
-  expect(prompts[0]).toMatch(/\/h\/\.claude\/handoffs\/sess-1\.md/)
+  expect(prompts[0]).toMatch(/\/h\/\.claude\/say-it-once\/sess-1\.md/)
 
   isOnDisk = true
   await $.turn.complete({ answer: 'Handoff written.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
@@ -320,21 +414,13 @@ test('/compact now still compacts right after a compaction', async ($, on) => {
   expect(compactions).toHaveLength(2)
 })
 
-// The i-have-adhd marker: present or absent, other paths stat as a handoff on disk.
-const withMarker = (on: On, isPresent: boolean) =>
-  on('fs.stat', (_, e) =>
-    e.path.endsWith('.i-have-adhd-always') && !isPresent
-      ? { deny: 'ENOENT' }
-      : { value: { kind: 'file' as const, size: 4000, mtimeMs: 6000, isLink: false } },
-  )
-
-const compactWith = async ($: any, on: On, isPresent: boolean, args: Record<string, unknown>) => {
+const compactWith = async ($: any, on: On, args: Record<string, unknown>) => {
   mock.env(on, { HOME: '/h' })
   const clock = mock.clock(on, { now: 5000 })
   usage(on, 850_000)
   bash(on)
   on('ui.log', () => ({ value: undefined }))
-  withMarker(on, isPresent)
+  on('fs.stat', () => ({ value: { kind: 'file' as const, size: 4000, mtimeMs: 6000, isLink: false } }))
   on('session.compact', () => ({ messages: [summary] }))
   const prompts: string[] = []
   on('prompt.submit', (_, e) => {
@@ -347,39 +433,9 @@ const compactWith = async ($: any, on: On, isPresent: boolean, args: Record<stri
   return prompts
 }
 
-test('a compaction the mod did not start sends the ADHD reminder as its own prompt', async ($, on) => {
-  const prompts = await compactWith($, on, true, { trigger: 'manual', instructions: 'now' })
-  expect(prompts).toHaveLength(1)
-  expect(prompts[0]).toMatch(/ADHD mode is active/)
-  expect(prompts[0]).toMatch(/Nobody is waiting for a reply/)
-})
-
-test('without the ADHD marker no reminder prompt is sent', async ($, on) => {
-  const prompts = await compactWith($, on, false, { trigger: 'manual', instructions: 'now' })
+test('a compaction the mod did not start sends no prompt of its own', async ($, on) => {
+  const prompts = await compactWith($, on, { trigger: 'manual', instructions: 'now' })
   expect(prompts).toHaveLength(0)
-})
-
-test('the mod\'s own resume prompt carries the ADHD reminder, once', async ($, on) => {
-  mock.env(on, { HOME: '/h' })
-  const clock = mock.clock(on, { now: 5000 })
-  usage(on, 850_000)
-  bash(on)
-  on('ui.log', () => ({ value: undefined }))
-  withMarker(on, true)
-  on('session.compact', () => ({ messages: [summary] }))
-  on('turn.complete', () => ({ text: '' }))
-  const prompts: string[] = []
-  on('prompt.submit', (_, e) => {
-    prompts.push(e.text)
-    return { text: e.text }
-  })
-  await $.tool.call({ tool: 'Bash', command: 'ls' })
-  await $.tool.call({ tool: 'Bash', command: 'ls' })
-  await $.turn.complete({ answer: 'Handoff written.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-  await clock.advance(800)
-  expect(prompts).toHaveLength(1)
-  expect(prompts[0]).toMatch(/Read your handoff at/)
-  expect(prompts[0]).toMatch(/ADHD mode is active/)
 })
 
 // A typed /compact arrives as command.run. Since Claude Code 2.1.301 that is the only event the mod sees for it:
@@ -403,7 +459,6 @@ const toolWork = [
 type TypedOptions = {
   tokens?: number
   isOnDisk?: boolean
-  isAdhd?: boolean
   isRefused?: boolean
   isBypassed?: boolean
   isSkippedBelow?: boolean
@@ -420,7 +475,7 @@ const typedSession = ($: any, on: On, opts: TypedOptions = {}) => {
   on('ui.log', () => ({ value: undefined }))
   on('turn.complete', () => ({ text: '' }))
   const file = { value: { kind: 'file' as const, size: 4000, mtimeMs: 6000, isLink: false } }
-  on('fs.stat', (_, e) => (e.path.endsWith('.i-have-adhd-always') ? (opts.isAdhd ? file : { deny: 'ENOENT' }) : s.isOnDisk ? file : { deny: 'ENOENT' }))
+  on('fs.stat', () => (s.isOnDisk ? file : { deny: 'ENOENT' }))
   on('session.messages', () => (opts.isUnreadable ? { deny: 'unreadable' } : { value: s.messages }))
   on('session.compact', () => (opts.isSkippedBelow ? { skip: 'a PreCompact hook blocked it' } : { messages: [summary] }))
   const compacted = () => ({ text: opts.coreText ?? 'Compacted · 1,000 → 100 tokens', ...(opts.coreContext === undefined ? {} : { context: opts.coreContext }) })
@@ -454,7 +509,7 @@ test('a /compact typed at the prompt with no handoff is postponed, asked for, th
   await clock.advance(600)
   expect(s.prompts[0]).toMatch(/The user asked to compact this session\./)
   expect(/cannot tell/.test(s.prompts[0] ?? '')).toBe(false)
-  expect(s.prompts[0]).toMatch(/\/h\/\.claude\/handoffs\/sess-1\.md/)
+  expect(s.prompts[0]).toMatch(/\/h\/\.claude\/say-it-once\/sess-1\.md/)
 
   s.isOnDisk = true
   await $.turn.complete({ answer: 'Handoff written.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
@@ -516,7 +571,7 @@ test('a typed /compact with the handoff on disk compacts and points at it', asyn
   const done = await $.command.run({ command: 'compact', args: '', ...person })
   expect(s.ran).toEqual([''])
   expect(s.inner[0]?.skip).toBeUndefined()
-  expect(done.context?.[0]).toMatch(/resume handoff is at \/h\/\.claude\/handoffs\//)
+  expect(done.context?.[0]).toMatch(/resume handoff is at \/h\/\.claude\/say-it-once\//)
 })
 
 // A typed compaction with the handoff on disk, then the fill drops to 6%: the setup for a stray /compact.
@@ -559,7 +614,7 @@ test('right after a compaction, a typed /compact with instructions is postponed 
 test('the mod\'s own /compact, as its headless fallback sends it, goes straight through', async ($, on) => {
   const { s } = typedSession($, on, { tokens: 850_000, isOnDisk: true })
   await $.tool.call({ tool: 'Bash', command: 'ls' })
-  const args = 'A resume handoff was just written to /h/.claude/handoffs/sess-1.md. Keep that path in the summary.'
+  const args = 'A resume handoff was just written to /h/.claude/say-it-once/sess-1.md. Keep that path in the summary.'
   const done = await $.command.run({ command: 'compact', args, ...person, origin: { kind: 'plugin' as const, name: 'handoff' } })
   expect(s.ran).toEqual([args])
   expect(s.inner[0]?.skip).toBeUndefined()
@@ -574,12 +629,11 @@ test('a typed /compact now that does not compact leaves no note', async ($, on) 
   expect(done.context).toBeUndefined()
 })
 
-test('a typed /compact now sends the ADHD reminder as its own prompt', async ($, on) => {
-  const { clock, s } = typedSession($, on, { isAdhd: true })
+test('a typed /compact now sends no prompt of its own', async ($, on) => {
+  const { clock, s } = typedSession($, on)
   await $.command.run({ command: 'compact', args: 'now', ...person })
   await clock.advance(800)
-  expect(s.prompts).toHaveLength(1)
-  expect(s.prompts[0]).toMatch(/ADHD mode is active/)
+  expect(s.prompts).toHaveLength(0)
 })
 
 test('a typed /compact now with the handoff on disk still points at it, and says what it does not cover', async ($, on) => {
@@ -589,7 +643,7 @@ test('a typed /compact now with the handoff on disk still points at it, and says
   await $.tool.call({ tool: 'Bash', command: 'npm test' })
   const done = await $.command.run({ command: 'compact', args: 'now', ...person })
   expect(s.ran).toEqual([''])
-  expect(done.context?.[0]).toMatch(/resume handoff is at \/h\/\.claude\/handoffs\//)
+  expect(done.context?.[0]).toMatch(/resume handoff is at \/h\/\.claude\/say-it-once\//)
   expect(done.context?.[0]).toMatch(/predates your last 1 tool calls/)
 })
 
@@ -620,7 +674,7 @@ test('the command\'s own context is kept ahead of the note', async ($, on) => {
 
 test('after the mod\'s own /compact, a typed one is the person\'s again, and the marker typed by hand is not the mod\'s', async ($, on) => {
   const { s } = typedSession($, on)
-  const args = 'A resume handoff was just written to /h/.claude/handoffs/sess-1.md. Keep that path in the summary.'
+  const args = 'A resume handoff was just written to /h/.claude/say-it-once/sess-1.md. Keep that path in the summary.'
   await $.command.run({ command: 'compact', args, ...person, origin: { kind: 'plugin' as const, name: 'handoff' } })
   expect(s.ran).toHaveLength(1)
   const typed = await $.command.run({ command: 'compact', args: '', ...person })
@@ -683,8 +737,64 @@ test('a /compact from a build that leaves out origin is held, without saying the
 // reject as headless, which the mocks cannot do: the bottom hook's error names its event.
 test('a marker with no origin is not the mod\'s own while no fallback of its is pending', async ($, on) => {
   const { s } = typedSession($, on)
-  const args = 'A resume handoff was just written to /h/.claude/handoffs/sess-1.md. Keep that path in the summary.'
+  const args = 'A resume handoff was just written to /h/.claude/say-it-once/sess-1.md. Keep that path in the summary.'
   const held = await $.command.run({ command: 'compact', args, presentation: person.presentation } as any)
   expect(held.text).toMatch(/Compaction postponed/)
   expect(s.ran).toHaveLength(0)
+})
+
+// The safety net (piece 1): Claude Code's own compaction still reloads the handoff.
+const onDisk = (on: On, isOnDisk: () => boolean) =>
+  on('fs.stat', () => (isOnDisk() ? { value: { kind: 'file' as const, size: 4000, mtimeMs: 6000, isLink: false } } : { deny: 'ENOENT' }))
+
+test('Claude Code compacts by itself with a handoff on disk: the next start points at it (harm: nothing reloaded)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  usage(on, 100_000)
+  bash(on)
+  onDisk(on, () => true)
+  on('classic.SessionStart', () => ({}))
+  const started = await $.classic.SessionStart({ source: 'compact' })
+  expect(started.additionalContext?.[0]).toMatch(/resume handoff is at \/h\/\.claude\/say-it-once\/sess-1\.md/)
+})
+
+test('a compaction with no handoff on disk adds nothing at start (harm: pointing at a file that is not there)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  usage(on, 100_000)
+  bash(on)
+  onDisk(on, () => false)
+  on('classic.SessionStart', () => ({}))
+  const started = await $.classic.SessionStart({ source: 'compact' })
+  expect(started.additionalContext).toBeUndefined()
+})
+
+test('a start that is not after a compaction adds nothing (harm: a stale handoff read in a new session)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  mock.clock(on, { now: 5000 })
+  usage(on, 100_000)
+  bash(on)
+  onDisk(on, () => true)
+  on('classic.SessionStart', () => ({}))
+  const started = await $.classic.SessionStart({ source: 'startup' })
+  expect(started.additionalContext).toBeUndefined()
+})
+
+test('after the mod\'s own compaction and resume prompt, the start adds no second pointer (harm: the same note twice)', async ($, on) => {
+  mock.env(on, { HOME: '/h' })
+  const clock = mock.clock(on, { now: 5000 })
+  usage(on, 850_000)
+  bash(on)
+  onDisk(on, () => true)
+  on('ui.log', () => ({ value: undefined }))
+  on('session.compact', () => ({ messages: [summary] }))
+  on('turn.complete', () => ({ text: '' }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('classic.SessionStart', () => ({}))
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.turn.complete({ answer: 'Handoff written.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+  await clock.advance(800)
+  const started = await $.classic.SessionStart({ source: 'compact' })
+  expect(started.additionalContext).toBeUndefined()
 })

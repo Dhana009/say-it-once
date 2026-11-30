@@ -1,18 +1,33 @@
 {
-  "name": "handoff",
-  "version": "0.2.1",
-  "description": "Asks the agent for a resume handoff before the context is compacted, compacts, then points it back at the handoff.",
-  "author": { "name": "KHA Entertainment" },
-  "homepage": "https://github.com/KHAEntertainment/handoff",
-  "repository": "https://github.com/KHAEntertainment/handoff",
+  "name": "say-it-once",
+  "version": "0.1.0",
+  "description": "Say it once: the agent hands off at a safe point before compaction and reloads it after, so nothing agreed is lost.",
   "license": "MIT",
-  "keywords": ["compaction", "handoff", "context", "hooks"],
+  "keywords": [
+    "compaction",
+    "handoff",
+    "context",
+    "hooks",
+    "mod"
+  ],
   "userConfig": {
-    "thresholdPercent": {
+    "noticePercent": {
       "type": "number",
-      "title": "Handoff threshold (%)",
-      "description": "How full the context window gets before the agent is asked to write a handoff.",
-      "default": 80
+      "title": "First notice (%)",
+      "description": "How full the context gets before the agent is told the fill and may hand off at a safe point.",
+      "default": 50
+    },
+    "pickUntilPercent": {
+      "type": "number",
+      "title": "End of the free choice (%)",
+      "description": "Up to here the agent picks its own safe moment; from here it is told to finish the step and hand off.",
+      "default": 65
+    },
+    "hardPercent": {
+      "type": "number",
+      "title": "Hard stop (%)",
+      "description": "The agent must stop and write the handoff now. Keep it below Claude Code's own compaction.",
+      "default": 70
     },
     "autoCompact": {
       "type": "boolean",
