@@ -1,0 +1,13 @@
+{
+  "name": "say-it-once",
+  "owner": {
+    "name": "say-it-once contributors"
+  },
+  "plugins": [
+    {
+      "name": "say-it-once",
+      "source": "./",
+      "description": "Say it once: the agent hands off at a safe point before compaction and reloads it after, so nothing agreed is lost."
+    }
+  ]
+}

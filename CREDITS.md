@@ -17,7 +17,7 @@ say-it-once stands on other people's work. Thank you to each of them.
 | [392fyc/claude-handoff](https://github.com/392fyc/claude-handoff) | FAN | MIT | Open a new terminal with the handoff as the first message (our `/side`) |
 | [REMvisual/claude-handoff](https://github.com/REMvisual/claude-handoff) | REMrepo | MIT | A handoff that records decisions and what the user said (our part 7, "Agreed with the user") |
 | [ahmedsanad33-stack/self-handoff](https://github.com/ahmedsanad33-stack/self-handoff) | ahmedsanad33-stack | MIT | Keep the handoff trigger below Claude Code's own compaction point (our 70% hard stop) |
-| A study app's "doubt chat" | the maintainer | — | A side chat opened at a point in the main chat, whose question-and-answer record goes back to it (our side sessions and `/report-back`) |
+| The maintainer's own earlier idea (unpublished) | the maintainer | — | A side chat opened at a point in the main chat, whose question-and-answer record goes back to it (our side sessions and `/report-back`) |
 
 ## Studied, not used
 

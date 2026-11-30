@@ -34,6 +34,12 @@
       "title": "Compact and resume automatically",
       "description": "Once the handoff is written and the turn ends, compact and send a resume prompt. Off: the agent tells you and you compact.",
       "default": true
+    },
+    "recentExchanges": {
+      "type": "number",
+      "title": "Exchanges carried into a side session",
+      "description": "How many of the last exchanges (your message and the whole reply) a /side session starts with, word for word.",
+      "default": 10
     }
   }
 }

@@ -8,6 +8,18 @@
 - The handoff has a seventh part, "Agreed with the user": each decision, in the user's own words.
 - After a compaction Claude Code started by itself, the next session start points at the handoff on disk.
 - Files move to `~/.claude/say-it-once/`.
+- The always-load list: `~/.claude/always-load.md` and `<project>/.claude/always-load.md` are handed to Claude at every
+  start and after every compaction (plain hook `after-start.sh`: Claude Code's security mod passes SessionStart,
+  UserPromptSubmit and `prompt.compose` over user mods, so those jobs are plain hooks).
+- `/side` carries `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_PLUGIN_DIRS` into the new window, so the side session runs logged
+  in and with say-it-once.
+- The safety net points only at a handoff written since the last compaction.
+- The mods check: when the plugin is installed but its mod did not load, Claude tells the person once, with the fix.
+- `/side <topic>`: a side session in a new Terminal or iTerm window, named `<root> › <n> <topic>`, that starts with the
+  last 10 exchanges (`recentExchanges`) and the path to the whole chat; the session it came from is untouched.
+- `/report-back`, only when typed: the side session's agent writes its questions, answers and the user's decisions (in
+  their words) into the root's inbox; the root reads it with the next message there, once.
+- `install.sh`: checks Claude Code is 2.1.305 or later (offers `claude update`), then installs and enables the plugin.
 - Removed: the Codex and OpenCode ports, the npm installer, Traycer support and the i-have-adhd reminder.
 
 ## History from KHAEntertainment/handoff

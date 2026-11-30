@@ -16,21 +16,53 @@
 The handoff covers the goal, the state now, what is in play, what was ruled out, the next steps, what must survive, and
 **what was agreed with you, in your own words**.
 
-Coming next: a list of files to reload after every compaction, side sessions in a new named terminal (`/side`), and
-`/report-back`. See [docs/design.md](docs/design.md).
+## The always-load list
+
+Rules and files that must hold at all times go in `~/.claude/always-load.md` (every project) or
+`<project>/.claude/always-load.md`, one per line. say-it-once hands them to Claude at every start and after every
+compaction, and after a compaction Claude reads the files they name again. When you agree a standing rule, Claude adds
+it to the project's list.
+
+## Side sessions
+
+`/side <topic>` opens a new Terminal (or iTerm) window with a Claude session that already knows this chat: it starts
+with the last 10 exchanges word for word and the path to the whole chat, so you never explain again. This session is not
+touched. Side sessions are named for their place in the tree, so you can tell them apart everywhere:
+
+```
+plugin                      ← this session (name it with /rename first)
+plugin › 1 thresholds       ← /side thresholds
+plugin › 2 naming           ← /side naming
+plugin › 1 thresholds › 1 numbers
+```
+
+Off a Mac, `/side` prints the command to run in a new terminal.
+
+## Reporting back
+
+When a side session is done, you choose: close it, and nothing goes back; or type `/report-back`. Claude then writes a
+short report for the session it came from: each question you asked (in your words), how it was answered, and each
+decision you made, quoted. That session reads it with your next message there, once.
+
+The whole design: [docs/design.md](docs/design.md).
 
 ## Settings
 
-`noticePercent` (50), `pickUntilPercent` (65), `hardPercent` (70), `autoCompact` (on). Change them with `/plugin`.
-The percent is of Claude Code's auto-compact window.
+`noticePercent` (50), `pickUntilPercent` (65), `hardPercent` (70), `autoCompact` (on), `recentExchanges` (10). Change them with `/plugin`.
+The percent is of the limit Claude Code compacts against (the model's context limit, or a smaller compaction window).
 
 ## Install
 
-Needs Claude Code 2.1.305 or later (mods). For now, from a clone:
+Needs Claude Code 2.1.305 or later: say-it-once is a mod. From a clone of this repository:
 
 ```
-claude --plugin-dir /path/to/say-it-once
+sh install.sh
 ```
+
+It checks your Claude Code version (and offers `claude update` when it is too old), then installs and enables the
+plugin. Restart Claude Code to load it.
+
+If the plugin is installed but its mod does not load, say-it-once tells you at your first message, with the fix.
 
 ## Credits
 
