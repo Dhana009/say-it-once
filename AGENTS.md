@@ -5,7 +5,7 @@ Read this before you change anything in this repo. `CLAUDE.md` imports this file
 ## What the repo ships
 
 One Claude Code plugin (a mod): `.claude-plugin/plugin.json` and `hooks/`: `register.ts` connects events to the parts,
-`compaction.ts` (part A), `side-sessions.ts` (part B), `terminal.ts` (opens a Mac terminal), `paths.ts`, `marks.ts`,
+`compaction.ts` (part A), `side-sessions.ts` (part B), `restart.ts` (`/restart`), `terminal.ts` (opens a Mac terminal), `paths.ts`, `marks.ts`,
 and the plain hooks `after-start.sh`, `note-title.sh`, `mod-check.sh`. A mod may hook an event only once without a matcher: hook an event two parts need in `register.ts`. The design is
 `docs/design.md`; each agreed decision is in `docs/decisions/`; every source is saved in `docs/sources/`. It started as
 a copy of [KHAEntertainment/handoff](https://github.com/KHAEntertainment/handoff) (MIT): keep `LICENSE` and `CREDITS.md`

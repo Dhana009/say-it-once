@@ -1,6 +1,7 @@
 import type { Register } from 'claude-code'
 import { afterTurn, clearCompaction, promptNote, registerCompaction, startCompaction } from './compaction'
 import { mark } from './marks'
+import { registerRestart, startRestart } from './restart'
 import { afterReportTurn, followSession, inboxNote, registerSideSessions, startSideSessions } from './side-sessions'
 
 // say-it-once: connects Claude Code's events to its parts (one file, one job each; docs/design.md, "Files").
@@ -10,10 +11,12 @@ import { afterReportTurn, followSession, inboxNote, registerSideSessions, startS
 export const register: Register = (on, options) => {
   registerCompaction(on, options)
   registerSideSessions(on, options)
+  registerRestart(on)
 
   on('session.start', async ($, e, next) => {
     await startCompaction($)
     await startSideSessions($)
+    await startRestart($)
     return next(e)
   })
 

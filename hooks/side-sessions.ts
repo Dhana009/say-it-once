@@ -1,7 +1,7 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 import { markAlive } from './marks'
 import { folder } from './paths'
-import { openTerminal } from './terminal'
+import { carriedEnv, openTerminal } from './terminal'
 
 // say-it-once, part B: side sessions. /side <topic> opens a new terminal running a session named for its place in
 // the tree ("<root> › <n> <topic>", decision 0005), which starts with a brief: the last exchanges word for word and
@@ -211,16 +211,9 @@ export const registerSideSessions = (on: On, options: Options) => {
     await $.fs.write(path, brief(root, child, transcriptPath, messages, lastHandoff))
     await writeRecord($, id, { ...me, name: root, opened: n })
     const cwd = await $.session.cwd()
-    // A new terminal window starts with the login shell's environment, not this session's: carry over which Claude
-    // setup (CLAUDE_CONFIG_DIR) and which plugin folders (CLAUDE_CODE_PLUGIN_DIRS) this session runs on.
-    const carried: Record<string, string> = {}
-    const config = await $.env.get('CLAUDE_CONFIG_DIR')
-    if (config !== undefined && config !== '') carried.CLAUDE_CONFIG_DIR = config
-    const plugins = await $.env.get('CLAUDE_CODE_PLUGIN_DIRS')
-    if (plugins !== undefined && plugins !== '') carried.CLAUDE_CODE_PLUGIN_DIRS = plugins
     const opened = await openTerminal($, {
       cwd,
-      env: { ...carried, SAY_IT_ONCE_PARENT: id, SAY_IT_ONCE_NAME: child },
+      env: { ...(await carriedEnv($)), SAY_IT_ONCE_PARENT: id, SAY_IT_ONCE_NAME: child },
       argv: ['claude', '-n', child, `Read your side-session brief at ${path} in full, then say in one line that you are ready and wait for the user.`],
     })
     return {

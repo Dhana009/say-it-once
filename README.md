@@ -44,6 +44,12 @@ When a side session is done, you choose: close it, and nothing goes back; or typ
 short report for the session it came from: each question you asked (in your words), how it was answered, and each
 decision you made, quoted. That session reads it with your next message there, once.
 
+## Restarting
+
+`/restart` closes this session and opens the same chat again in a new Terminal (or iTerm) window: no session id to
+look up. The new window waits until this one has closed, so only one Claude holds the chat. Off a Mac, `/restart`
+prints the command to run.
+
 The whole design: [docs/design.md](docs/design.md).
 
 ## Settings

@@ -121,10 +121,11 @@ one is set, as KHA measures it. With Claude Code's defaults, 70% comes before it
 | `hooks/after-start.sh` | plain hook: the always-load list and the safety net |
 | `hooks/note-title.sh` | plain hook: saves the session's name |
 | `hooks/side-sessions.ts` | part B: brief, names, report back, inbox |
-| `hooks/terminal.ts` | opens a Mac terminal with a command |
+| `hooks/restart.ts` | `/restart`: resume this chat in a new window once this one closes (decision 0006) |
+| `hooks/terminal.ts` | opens a Mac terminal with a command, carrying how this Claude is set up |
 | `hooks/mod-check.sh` | the mods check: tells the person when the mod did not load |
 | `install.sh`, `.claude-plugin/marketplace.json` | install from a clone: version check, install, enable |
-| `hooks/*.test.ts`, `tests/` | the tests: `compaction.test.ts`, `side-sessions.test.ts`, the two shell scripts' tests |
+| `hooks/*.test.ts`, `tests/` | the tests: `compaction.test.ts`, `side-sessions.test.ts`, `restart.test.ts`, the two shell scripts' tests |
 
 ## Checked before this design (proof)
 

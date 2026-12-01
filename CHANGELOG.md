@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `/restart`: closes this session and resumes the same chat in a new Terminal or iTerm window, once this one has
+  closed (decision 0006). New windows (`/restart`, `/side`) also carry Code Mode, agent teams, the auto-compact
+  override and the effort level (`CLAUDE_CODE_EFFORT_LEVEL`). A second `/restart` while one waits opens no second window.
 - say-it-once 0.1.0, built on KHAEntertainment/handoff 0.2.1 (see CREDITS.md).
 - The handoff is offered from 50% full: the agent picks a safe point until 65%, and 70% is a hard stop. The three
   marks are settings (`noticePercent`, `pickUntilPercent`, `hardPercent`), replacing `thresholdPercent`.

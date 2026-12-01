@@ -1,6 +1,6 @@
 {
   "name": "say-it-once",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Say it once: the agent hands off at a safe point before compaction and reloads it after, so nothing agreed is lost.",
   "homepage": "https://github.com/Dhana009/say-it-once",
   "repository": "https://github.com/Dhana009/say-it-once",
