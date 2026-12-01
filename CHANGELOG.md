@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `permissionMode` setting: sessions `/restart` and `/side` open start in auto mode by default, or the mode the person
+  picks, such as `bypassPermissions` (decision 0008).
 - In Orca, `/restart` and `/side` open an Orca tab in the same workspace; `/restart`'s tab closes the old one before
   resuming (decision 0007). Outside Orca, or when Orca refuses, a Terminal or iTerm window opens as before.
 - `/restart`: closes this session and resumes the same chat in a new Terminal or iTerm window, once this one has

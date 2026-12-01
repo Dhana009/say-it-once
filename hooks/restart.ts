@@ -1,5 +1,5 @@
-import type { EngineInterface, On } from 'claude-code'
-import { carriedEnv, openTerminal } from './terminal'
+import type { EngineInterface, On, PluginOptions } from 'claude-code'
+import { carriedEnv, modeArgs, openTerminal } from './terminal'
 
 // say-it-once: /restart closes this session and resumes the same chat in a new terminal, so nobody looks up a
 // session id (decision 0006): in Orca a tab that replaces this one (decision 0007), else a Terminal window. The new
@@ -22,14 +22,15 @@ async function claudePid($: EngineInterface) {
 // two Claudes would resume one chat when it closes.
 let isRestarting = false
 
-export function registerRestart(on: On) {
+export function registerRestart(on: On, options: PluginOptions) {
+  const mode = modeArgs(options.permissionMode)
   on('command.run', { command: 'restart' }, async $ => {
     if (isRestarting) return { text: 'A restart is already set up: if a command was shown, run it in a new terminal first; then type /exit.' }
     const id = await $.session.id()
     const pid = await claudePid($)
     if (pid === undefined) return { text: `Could not find this Claude's process, so nothing was closed. To restart by hand: /exit, then claude --resume ${id}` }
     isRestarting = true
-    const opened = await openTerminal($, { cwd: await $.session.cwd(), env: await carriedEnv($), argv: ['claude', '--resume', id], waitForPid: pid, replacesThisTab: true })
+    const opened = await openTerminal($, { cwd: await $.session.cwd(), env: await carriedEnv($), argv: ['claude', '--resume', id, ...mode], waitForPid: pid, replacesThisTab: true })
     if (!opened.isOpened) {
       return { text: `Run this in a new terminal, then type /exit here; it resumes this chat once this one closes:\n${opened.command}` }
     }

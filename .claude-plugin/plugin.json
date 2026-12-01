@@ -1,6 +1,6 @@
 {
   "name": "say-it-once",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Say it once: the agent hands off at a safe point before compaction and reloads it after, so nothing agreed is lost.",
   "homepage": "https://github.com/Dhana009/say-it-once",
   "repository": "https://github.com/Dhana009/say-it-once",
@@ -42,6 +42,20 @@
       "title": "Exchanges carried into a side session",
       "description": "How many of the last exchanges (your message and the whole reply) a /side session starts with, word for word.",
       "default": 10
+    },
+    "permissionMode": {
+      "type": "string",
+      "title": "Permission mode for new sessions",
+      "description": "The mode a session opened by /restart or /side starts in. auto by default; bypassPermissions skips every permission prompt.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "bypassPermissions",
+        "acceptEdits",
+        "manual",
+        "plan",
+        "dontAsk"
+      ]
     }
   }
 }

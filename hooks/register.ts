@@ -11,7 +11,7 @@ import { afterReportTurn, followSession, inboxNote, registerSideSessions, startS
 export const register: Register = (on, options) => {
   registerCompaction(on, options)
   registerSideSessions(on, options)
-  registerRestart(on)
+  registerRestart(on, options)
 
   on('session.start', async ($, e, next) => {
     await startCompaction($)

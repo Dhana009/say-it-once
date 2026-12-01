@@ -306,3 +306,17 @@ test('in Orca, /side opens a named Orca tab and leaves the root\'s tab open (har
   expect(w.runs.some(r => r[0] === 'osascript')).toBe(false)
   expect(done.text).toMatch(/new Orca tab/)
 })
+
+test('a side session starts in the mode the person set, auto by default (harm: permission prompts, or the setting ignored)', { options: { permissionMode: 'bypassPermissions' } }, async ($, on) => {
+  const w = world(on)
+  await named($, 'plugin')
+  await side($, 'thresholds')
+  expect(w.runs[0]!.join(' ')).toMatch(/'-n' 'plugin › 1 thresholds' '--permission-mode' 'bypassPermissions' 'Read your side-session brief/)
+})
+
+test('a side session starts in auto mode when nothing is set (harm: permission prompts in every side session)', async ($, on) => {
+  const w = world(on)
+  await named($, 'plugin')
+  await side($, 'thresholds')
+  expect(w.runs[0]!.join(' ')).toMatch(/'--permission-mode' 'auto'/)
+})

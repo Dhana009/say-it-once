@@ -1,7 +1,7 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
 import { markAlive } from './marks'
 import { folder } from './paths'
-import { carriedEnv, openTerminal } from './terminal'
+import { carriedEnv, modeArgs, openTerminal } from './terminal'
 
 // say-it-once, part B: side sessions. /side <topic> opens a new terminal running a session named for its place in
 // the tree ("<root> › <n> <topic>", decision 0005), which starts with a brief: the last exchanges word for word and
@@ -180,6 +180,7 @@ export async function afterReportTurn($: EngineInterface) {
 
 export const registerSideSessions = (on: On, options: Options) => {
   recent = typeof options.recentExchanges === 'number' ? options.recentExchanges : 10
+  const mode = modeArgs(options.permissionMode)
 
   on('command.run', { command: 'report-back' }, async ($) => {
     const id = await $.session.id()
@@ -215,7 +216,7 @@ export const registerSideSessions = (on: On, options: Options) => {
       cwd,
       env: { ...(await carriedEnv($)), SAY_IT_ONCE_PARENT: id, SAY_IT_ONCE_NAME: child },
       title: child,
-      argv: ['claude', '-n', child, `Read your side-session brief at ${path} in full, then say in one line that you are ready and wait for the user.`],
+      argv: ['claude', '-n', child, ...mode, `Read your side-session brief at ${path} in full, then say in one line that you are ready and wait for the user.`],
     })
     return {
       text: opened.isOpened

@@ -10,6 +10,11 @@ import type { EngineInterface } from 'claude-code'
 export type Launch = { cwd: string; env: Record<string, string>; argv: string[]; waitForPid?: number; replacesThisTab?: boolean; title?: string }
 export type Opened = { isOpened: true; place: string } | { isOpened: false; command: string }
 
+// The modes `claude --permission-mode` takes (Claude Code 2.1.333). The setting permissionMode picks the one new sessions
+// start in (decision 0008); a value outside them, or none, is auto.
+const MODES = ['auto', 'bypassPermissions', 'acceptEdits', 'manual', 'plan', 'dontAsk']
+export const modeArgs = (value: unknown) => ['--permission-mode', typeof value === 'string' && MODES.includes(value) ? value : 'auto']
+
 // One shell word, single-quoted.
 export const quote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
 

@@ -55,7 +55,9 @@ The whole design: [docs/design.md](docs/design.md).
 
 ## Settings
 
-`noticePercent` (50), `pickUntilPercent` (65), `hardPercent` (70), `autoCompact` (on), `recentExchanges` (10). Change them with `/plugin`.
+`noticePercent` (50), `pickUntilPercent` (65), `hardPercent` (70), `autoCompact` (on), `recentExchanges` (10),
+`permissionMode` (auto: the mode a session `/restart` or `/side` opens starts in; `bypassPermissions` skips every
+permission prompt). Change them with `/plugin`.
 The percent is of the limit Claude Code compacts against (the model's context limit, or a smaller compaction window).
 
 ## Install

@@ -201,3 +201,15 @@ test('a terminal Orca keeps in the background is reported as such, with the way 
   expect(done.text).toMatch(/background/)
   expect(done.text).toMatch(/claude --resume chat-1234/)
 })
+
+test('a restarted session starts in auto mode by default (harm: permission prompts in every restarted chat)', async ($, on) => {
+  const w = world(on)
+  await restart($)
+  expect(opened(w)[0]).toMatch(/'claude' '--resume' 'chat-1234' '--permission-mode' 'auto'/)
+})
+
+test('a restarted session starts in the mode the person set, such as bypassPermissions (harm: the setting ignored)', { options: { permissionMode: 'bypassPermissions' } }, async ($, on) => {
+  const w = world(on)
+  await restart($)
+  expect(opened(w)[0]).toMatch(/'--permission-mode' 'bypassPermissions'/)
+})
