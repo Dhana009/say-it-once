@@ -6,7 +6,7 @@ import { shellLine } from './terminal'
 // Each test names the harm it guards against.
 
 type World = { runs: string[][]; exits: number; logs: string[]; clock: any }
-const world = (on: On, opts: { env?: Record<string, string>; platform?: string; ppid?: string; osascriptFails?: boolean; exitFails?: boolean } = {}) => {
+const world = (on: On, opts: { env?: Record<string, string>; platform?: string; ppid?: string; osascriptFails?: boolean; orcaFails?: boolean; orcaHidden?: boolean; exitFails?: boolean } = {}) => {
   const w: World = { runs: [], exits: 0, logs: [], clock: undefined }
   mock.env(on, { HOME: '/h', ...(opts.env ?? {}) })
   w.clock = mock.clock(on, { now: 5000 })
@@ -18,8 +18,8 @@ const world = (on: On, opts: { env?: Record<string, string>; platform?: string; 
   on('process.run', (_, e) => {
     w.runs.push([...e.argv])
     const isPid = e.argv[0] === 'sh'
-    const failed = !isPid && opts.osascriptFails === true
-    return { value: { exitCode: failed ? 1 : 0, stdout: isPid ? (opts.ppid ?? '4242') + '\n' : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    const failed = (e.argv[0] === 'osascript' && opts.osascriptFails === true) || (e.argv[0] === 'orca' && opts.orcaFails === true)
+    return { value: { exitCode: failed ? 1 : 0, stdout: isPid ? (opts.ppid ?? '4242') + '\n' : e.argv[0] === 'orca' ? JSON.stringify({ ok: true, result: { terminal: opts.orcaHidden === true ? { handle: 'term_new', warning: 'background' } : { handle: 'term_new', tabId: 'tab-1' } } }) : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('command.run', { command: 'exit' }, () => {
     w.exits += 1
@@ -35,6 +35,8 @@ const world = (on: On, opts: { env?: Record<string, string>; platform?: string; 
 const person = { origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } }
 const restart = ($: any) => $.command.run({ command: 'restart', args: '', ...person })
 const opened = (w: World) => w.runs.filter(r => r[0] === 'osascript').map(r => r.join(' '))
+const orcaRuns = (w: World) => w.runs.filter(r => r[0] === 'orca')
+const inOrca = { ORCA_TERMINAL_HANDLE: 'term_old' }
 
 test('the new window resumes this exact chat by its id (harm: hunting for the session id by hand)', async ($, on) => {
   const w = world(on)
@@ -72,7 +74,7 @@ test('a second /restart opens no second window (harm: two Claudes resuming one c
   await w.clock.advance(600)
   const again = await restart($)
   expect(opened(w)).toHaveLength(1)
-  expect(again.text).toMatch(/already waiting/)
+  expect(again.text).toMatch(/already set up/)
 })
 
 test('once the window is open, this session closes itself (harm: the person still has to type /exit)', async ($, on) => {
@@ -120,4 +122,82 @@ test('when closing is refused, the person is told to type /exit (harm: a silent 
 test('the wait comes after the cd and before the command (harm: resuming in the wrong folder or too early)', () => {
   const line = shellLine({ cwd: '/a b', env: { K: 'v' }, argv: ['claude', '--resume', 'x'], waitForPid: 7 })
   expect(line).toBe("cd '/a b' && while kill -0 7 2>/dev/null; do sleep 0.3; done && K='v' 'claude' '--resume' 'x'")
+})
+
+test('in Orca, the chat comes back in a new Orca tab, not a Terminal window (harm: leaving the app the person works in)', async ($, on) => {
+  const w = world(on, { env: inOrca })
+  const done = await restart($)
+  expect(opened(w)).toHaveLength(0)
+  expect(orcaRuns(w)).toHaveLength(1)
+  expect(orcaRuns(w)[0]!.slice(0, 3)).toEqual(['orca', 'terminal', 'create'])
+  expect(done.text).toMatch(/new Orca tab/)
+})
+
+test('in Orca, the new tab waits for this Claude, closes the old tab, then resumes the chat (harm: two tabs, or two Claudes on one chat)', async ($, on) => {
+  const w = world(on, { env: inOrca, ppid: '4242' })
+  await restart($)
+  const run = orcaRuns(w)[0]!
+  const line = run[run.indexOf('--command') + 1]!
+  expect(line).toMatch(/while kill -0 4242 2>\/dev\/null; do sleep 0\.3; done && \{ 'orca' 'terminal' 'close' '--terminal' 'term_old' >\/dev\/null 2>&1; true; \} && .*'claude' '--resume' 'chat-1234'/)
+})
+
+test('when Orca refuses, a Terminal window opens instead, without Orca\'s close (harm: no way back, or a broken line)', async ($, on) => {
+  const w = world(on, { env: inOrca, orcaFails: true })
+  const done = await restart($)
+  expect(opened(w)).toHaveLength(1)
+  expect(opened(w)[0]).not.toMatch(/terminal' 'close/)
+  expect(done.text).toMatch(/new Terminal window/)
+  await w.clock.advance(600)
+  expect(w.exits).toBe(1)
+})
+
+test('outside Orca, Orca is never called (harm: an error on a Mac without Orca)', async ($, on) => {
+  const w = world(on)
+  await restart($)
+  expect(orcaRuns(w)).toHaveLength(0)
+  expect(opened(w)).toHaveLength(1)
+})
+
+test('in Orca, this session still closes itself once the tab is open (harm: two Claudes, or a manual /exit)', async ($, on) => {
+  const w = world(on, { env: inOrca })
+  await restart($)
+  await w.clock.advance(600)
+  expect(w.exits).toBe(1)
+})
+
+test('Orca\'s own launcher is used to open the tab and to close the old one (harm: "orca" missing from PATH)', async ($, on) => {
+  const w = world(on, { env: { ...inOrca, ORCA_CLI_COMMAND: '/Apps/Orca/bin/orca' } })
+  await restart($)
+  const run = w.runs.find(r => r[0] === '/Apps/Orca/bin/orca')!
+  expect(run.slice(1, 3)).toEqual(['terminal', 'create'])
+  expect(run[run.indexOf('--command') + 1]).toMatch(/'\/Apps\/Orca\/bin\/orca' 'terminal' 'close'/)
+})
+
+test('the new Orca tab stays open when an Orca worker closes (harm: the chat open nowhere)', async ($, on) => {
+  const w = world(on, { env: inOrca })
+  await restart($)
+  expect(orcaRuns(w)[0]).toContain('--keep-open')
+})
+
+test('under tmux or screen, the old Orca terminal is not closed (harm: closing another tab and what runs in it)', async ($, on) => {
+  const w = world(on, { env: { ...inOrca, TMUX: '/tmp/tmux-1/default,1,0' } })
+  await restart($)
+  const run = orcaRuns(w)[0]!
+  expect(run[run.indexOf('--command') + 1]).not.toMatch(/terminal' 'close/)
+})
+
+test('Orca on Windows is not used: its shell cannot run the line (harm: a syntax error after this session closed)', async ($, on) => {
+  const w = world(on, { env: inOrca, platform: 'windows' })
+  const done = await restart($)
+  await w.clock.advance(600)
+  expect(orcaRuns(w)).toHaveLength(0)
+  expect(w.exits).toBe(0)
+  expect(done.text).toMatch(/--resume' 'chat-1234'/)
+})
+
+test('a terminal Orca keeps in the background is reported as such, with the way back (harm: told "a new tab" that nobody can see)', async ($, on) => {
+  const w = world(on, { env: inOrca, orcaHidden: true })
+  const done = await restart($)
+  expect(done.text).toMatch(/background/)
+  expect(done.text).toMatch(/claude --resume chat-1234/)
 })

@@ -1,12 +1,13 @@
 import type { EngineInterface, On } from 'claude-code'
 import { carriedEnv, openTerminal } from './terminal'
 
-// say-it-once: /restart closes this session and resumes the same chat in a new terminal window, so nobody looks up
-// a session id (decision 0006). The new window waits until this Claude has closed: one chat, one Claude at a time.
+// say-it-once: /restart closes this session and resumes the same chat in a new terminal, so nobody looks up a
+// session id (decision 0006): in Orca a tab that replaces this one (decision 0007), else a Terminal window. The new
+// terminal waits until this Claude has closed: one chat, one Claude at a time.
 
 export async function startRestart($: EngineInterface) {
   await $.command
-    .register({ name: 'restart', description: 'Close this session and resume the same chat in a new terminal window' })
+    .register({ name: 'restart', description: 'Close this session and resume the same chat in a new terminal (an Orca tab in Orca)' })
     .catch(() => undefined)
 }
 
@@ -23,16 +24,18 @@ let isRestarting = false
 
 export function registerRestart(on: On) {
   on('command.run', { command: 'restart' }, async $ => {
-    if (isRestarting) return { text: 'A restart is already waiting for this session to close: type /exit.' }
+    if (isRestarting) return { text: 'A restart is already set up: if a command was shown, run it in a new terminal first; then type /exit.' }
     const id = await $.session.id()
     const pid = await claudePid($)
     if (pid === undefined) return { text: `Could not find this Claude's process, so nothing was closed. To restart by hand: /exit, then claude --resume ${id}` }
     isRestarting = true
-    const opened = await openTerminal($, { cwd: await $.session.cwd(), env: await carriedEnv($), argv: ['claude', '--resume', id], waitForPid: pid })
-    if (!opened.isOpened) return { text: `Run this in a new terminal, then type /exit here; it resumes this chat once this one closes:\n${opened.command}` }
+    const opened = await openTerminal($, { cwd: await $.session.cwd(), env: await carriedEnv($), argv: ['claude', '--resume', id], waitForPid: pid, replacesThisTab: true })
+    if (!opened.isOpened) {
+      return { text: `Run this in a new terminal, then type /exit here; it resumes this chat once this one closes:\n${opened.command}` }
+    }
     $.clock.after(500, () =>
-      void $.command.run({ command: 'exit' }).catch(() => $.ui.log('Could not close this session: type /exit, and the new window resumes this chat.')),
+      void $.command.run({ command: 'exit' }).catch(() => $.ui.log('Could not close this session: type /exit, and the new terminal resumes this chat.')),
     )
-    return { text: `Restarting: a new ${opened.app} window resumes this chat as soon as this one closes.` }
+    return { text: `Restarting: a new ${opened.place} resumes this chat as soon as this one closes. If it does not come back: claude --resume ${id}` }
   })
 }

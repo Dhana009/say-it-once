@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In Orca, `/restart` and `/side` open an Orca tab in the same workspace; `/restart`'s tab closes the old one before
+  resuming (decision 0007). Outside Orca, or when Orca refuses, a Terminal or iTerm window opens as before.
 - `/restart`: closes this session and resumes the same chat in a new Terminal or iTerm window, once this one has
   closed (decision 0006). New windows (`/restart`, `/side`) also carry Code Mode, agent teams, the auto-compact
   override and the effort level (`CLAUDE_CODE_EFFORT_LEVEL`). A second `/restart` while one waits opens no second window.

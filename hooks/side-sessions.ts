@@ -214,11 +214,12 @@ export const registerSideSessions = (on: On, options: Options) => {
     const opened = await openTerminal($, {
       cwd,
       env: { ...(await carriedEnv($)), SAY_IT_ONCE_PARENT: id, SAY_IT_ONCE_NAME: child },
+      title: child,
       argv: ['claude', '-n', child, `Read your side-session brief at ${path} in full, then say in one line that you are ready and wait for the user.`],
     })
     return {
       text: opened.isOpened
-        ? `Opened "${child}" in a new ${opened.app} window. This session is untouched.`
+        ? `Opened "${child}" in a new ${opened.place}. This session is untouched.`
         : `Run this in a new terminal to open "${child}":\n${opened.command}`,
     }
   })

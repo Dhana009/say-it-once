@@ -48,7 +48,8 @@ const world = (on: On, opts: { title?: string; env?: Record<string, string>; pla
   on('fs.read', (_, e) => (e.path in w.written ? { value: w.written[e.path] as string } : { deny: 'ENOENT' }))
   on('process.run', (_, e) => {
     w.runs.push([...e.argv])
-    return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    const stdout = e.argv[0] === 'orca' ? JSON.stringify({ ok: true, result: { terminal: { handle: 'term_side', tabId: 'tab-2' } } }) : ''
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('prompt.submit', (_, e) => {
     w.prompts.push(e.text)
@@ -292,4 +293,16 @@ test('the side session runs on the same Claude setup and plugin folders as its r
   const script = w.runs[0]!.join(' ')
   expect(script).toMatch(/CLAUDE_CONFIG_DIR='\/p\/home'/)
   expect(script).toMatch(/CLAUDE_CODE_PLUGIN_DIRS='\/p\/plugins'/)
+})
+
+test('in Orca, /side opens a named Orca tab and leaves the root\'s tab open (harm: /side closing the main chat)', async ($, on) => {
+  const w = world(on, { env: { ORCA_TERMINAL_HANDLE: 'term_root' } })
+  await named($, 'plugin')
+  const done = await side($, 'thresholds')
+  const run = w.runs.find(r => r[0] === 'orca')!
+  expect(run.slice(0, 3)).toEqual(['orca', 'terminal', 'create'])
+  expect(run[run.indexOf('--title') + 1]).toBe('plugin › 1 thresholds')
+  expect(run[run.indexOf('--command') + 1]).not.toMatch(/terminal' 'close/)
+  expect(w.runs.some(r => r[0] === 'osascript')).toBe(false)
+  expect(done.text).toMatch(/new Orca tab/)
 })

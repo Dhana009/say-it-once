@@ -25,7 +25,7 @@ it to the project's list.
 
 ## Side sessions
 
-`/side <topic>` opens a new Terminal (or iTerm) window with a Claude session that already knows this chat: it starts
+`/side <topic>` opens a new Orca tab (in Orca) or Terminal (or iTerm) window with a Claude session that already knows this chat: it starts
 with the last 10 exchanges word for word and the path to the whole chat, so you never explain again. This session is not
 touched. Side sessions are named for their place in the tree, so you can tell them apart everywhere:
 
@@ -36,7 +36,7 @@ plugin › 2 naming           ← /side naming
 plugin › 1 thresholds › 1 numbers
 ```
 
-Off a Mac, `/side` prints the command to run in a new terminal.
+Where no terminal can open (Windows, or Linux outside Orca), `/side` prints the command to run in a new terminal.
 
 ## Reporting back
 
@@ -46,8 +46,9 @@ decision you made, quoted. That session reads it with your next message there, o
 
 ## Restarting
 
-`/restart` closes this session and opens the same chat again in a new Terminal (or iTerm) window: no session id to
-look up. The new window waits until this one has closed, so only one Claude holds the chat. Off a Mac, `/restart`
+`/restart` closes this session and opens the same chat again: no session id to look up. In Orca it comes back in a new
+Orca tab that replaces this one; elsewhere in a new Terminal (or iTerm) window. The new terminal waits until this one
+has closed, so only one Claude holds the chat. Where neither can open (Windows, or Linux outside Orca), `/restart`
 prints the command to run.
 
 The whole design: [docs/design.md](docs/design.md).
