@@ -1,4 +1,5 @@
 import type { EngineInterface, Register, SessionMessage } from 'claude-code'
+import { tellHub } from './hub'
 import { markAlive } from './marks'
 import { folder } from './paths'
 import { carriedEnv, modeArgs, openTerminal } from './terminal'
@@ -170,12 +171,19 @@ export async function afterReportTurn($: EngineInterface) {
   if (pending === undefined) return
   const stat = await $.fs.stat(pending.path).catch(() => undefined)
   const isWritten = stat !== undefined && stat.kind === 'file' && stat.size > 0 && stat.mtimeMs >= pending.askedAt - 1000
+  const root = pending.root
+  pending = undefined
   $.ui.log(
     isWritten
-      ? `Report sent to "${pending.root}": it reaches that session with the next message there. You can close this one.`
-      : `The report to "${pending.root}" was not written; run /report-back again.`,
+      ? `Report sent to "${root}": it reaches that session with the next message there. You can close this one.`
+      : `The report to "${root}" was not written; run /report-back again.`,
   )
-  pending = undefined
+  await tellHub(
+    $,
+    isWritten
+      ? { level: 'success', title: `say-it-once: report sent to "${root}"` }
+      : { level: 'warning', title: `say-it-once: the report to "${root}" was not written`, body: 'Run /report-back again in the side session.' },
+  )
 }
 
 export const registerSideSessions = (on: On, options: Options) => {

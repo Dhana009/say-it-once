@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Plugs into plugboard's hub (decision 0009): hello with the version, so the settings show on `/hub`; a failed
+  compaction, a report sent or not written and a stuck `/restart` also reach the hub. The README names Claude Code's own
+  `/autocompact`, `/btw`, `/fork`, `/rename` and `/resume`. 0.5.0.
 - `permissionMode` setting: sessions `/restart` and `/side` open start in auto mode by default, or the mode the person
   picks, such as `bypassPermissions` (decision 0008).
 - In Orca, `/restart` and `/side` open an Orca tab in the same workspace; `/restart`'s tab closes the old one before

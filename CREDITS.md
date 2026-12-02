@@ -44,3 +44,9 @@ Their READMEs, as read on 2026-11-30, are saved in [docs/sources/plugins/](docs/
 | [Claude Code documentation](https://code.claude.com/docs) | Anthropic | Every Claude Code behaviour the plugin relies on |
 
 Quotes from each are in [docs/sources/](docs/sources/).
+
+## plugboard and claude-mods
+
+`hooks/hub.ts` (the hub-client region), `types/mods-hub.d.ts` and `tests/hub.ts` are copied from
+[plugboard](https://github.com/Dhana009/plugboard), built on [claude-mods](https://github.com/Plagemes/claude-mods) by
+Plagemes (MIT).

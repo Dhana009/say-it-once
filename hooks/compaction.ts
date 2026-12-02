@@ -1,5 +1,6 @@
 import type { CommandRunResult, EngineInterface, Register, SessionMessage } from 'claude-code'
 
+import { tellHub } from './hub'
 import { folder } from './paths'
 import { mark, markAlive } from './marks'
 
@@ -292,11 +293,15 @@ async function compactAndResume($: EngineInterface, attempt: number): Promise<vo
     // Usually a turn is running: someone prompted first. Try again once it may have ended.
     isOwnPending = false
     if (attempt < COMPACT_RETRIES) $.clock.after(3000, () => void compactAndResume($, attempt + 1))
-    else $.ui.log(`could not compact (${failure}); the handoff stays at ${handoff}`)
+    else {
+      $.ui.log(`could not compact (${failure}); the handoff stays at ${handoff}`)
+      await tellHub($, { level: 'error', title: 'say-it-once: could not compact', body: `${failure}. The handoff stays at ${handoff}.` })
+    }
     return
   }
   if (skipped !== undefined) {
     $.ui.log(`compaction did not run (${skipped}); the handoff stays at ${handoff}`)
+    await tellHub($, { level: 'warning', title: 'say-it-once: compaction did not run', body: `${skipped}. The handoff stays at ${handoff}.` })
     return
   }
   phase = 'cooling'

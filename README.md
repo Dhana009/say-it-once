@@ -79,6 +79,23 @@ plugin. Restart Claude Code to load it.
 
 If the plugin is installed but its mod does not load, say-it-once tells you at your first message, with the fix.
 
+## With plugboard
+
+With [plugboard](https://github.com/Dhana009/plugboard) installed, say-it-once shows on its panel (`/hub`): its
+settings as one-press switches, and a failed compaction, a report sent or not written, or a stuck `/restart` as notices
+that also reach your channels. Without plugboard it works the same, with no extra messages.
+
+## Already in Claude Code
+
+Use these as they are; say-it-once does not repeat them:
+
+| Command | What it does | Next to say-it-once |
+|---|---|---|
+| `/autocompact` | sets how full the chat gets before Claude Code compacts | say-it-once hands off before that; keep `hardPercent` below it |
+| `/btw` | a quick side question, without interrupting | for a question; `/side` for a named window that reports back |
+| `/fork` | copies the whole chat into a new background session | for a full copy; `/side` carries the last exchanges and can report back |
+| `/rename`, `/resume` | name a session; open an old one | `/side` names come from `/rename`; `/restart` resumes for you |
+
 ## Credits
 
 Built on [KHAEntertainment/handoff](https://github.com/KHAEntertainment/handoff) by Billy Brenner (MIT), with ideas from

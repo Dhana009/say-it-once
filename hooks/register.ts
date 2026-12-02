@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
 import { afterTurn, clearCompaction, promptNote, registerCompaction, startCompaction } from './compaction'
+import { helloHub } from './hub'
 import { mark } from './marks'
 import { registerRestart, startRestart } from './restart'
 import { afterReportTurn, followSession, inboxNote, registerSideSessions, startSideSessions } from './side-sessions'
@@ -17,6 +18,7 @@ export const register: Register = (on, options) => {
     await startCompaction($)
     await startSideSessions($)
     await startRestart($)
+    helloHub($)
     return next(e)
   })
 
