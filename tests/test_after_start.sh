@@ -18,13 +18,15 @@ out=$(run startup "$tmp/proj")
 has "the user's and the project's lists reach Claude at start (harm: an agreed rule never seen)" "MANGO" "$out"
 has "  ...the user's list too" "short lines" "$out"
 has "Claude is told where an agreed rule goes (harm: the agent cannot add one)" "$tmp/proj/.claude/always-load.md" "$out"
+has "Claude adds a rule only when the user asks (harm: agents filling the list on their own)" "only when the user asks for a rule to be kept always" "$out"
 out=$(run compact "$tmp/proj")
 has "the lists come back after every compaction, Claude Code's own included (harm: a rule lost at compaction)" "MANGO" "$out"
 out=$(run startup "$tmp")
 [ "$(printf '%s' "$out" | grep -c 'short lines')" = 1 ] && echo "pass: a session in the home folder reads its list once (harm: the same rules twice)" || { echo "FAIL: home list twice"; fails=$((fails + 1)); }
 printf '%s' "$long" > "$tmp/proj/.claude/always-load.md"
 out=$(run startup "$tmp/proj")
-has "a long list is named, not pasted (harm: a list crowding the context)" "is long: read it in full" "$out"
+has "a long list is named, not pasted (harm: a list crowding the context)" "is long (" "$out"
+has "a long list tells the agent to tell the user it is no longer handed over whole (harm: rules silently dropped)" "no longer handed over whole" "$out"
 printf -- '- the word is MANGO\n' > "$tmp/proj/.claude/always-load.md"
 
 rm -f "$tmp/.claude/say-it-once/run/"*

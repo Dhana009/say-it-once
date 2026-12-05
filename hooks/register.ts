@@ -1,5 +1,6 @@
 import type { Register } from 'claude-code'
 import { afterTurn, clearCompaction, promptNote, registerCompaction, startCompaction } from './compaction'
+import { afterHandoffTurn, registerHandoff, startHandoff } from './handoff'
 import { helloHub } from './hub'
 import { mark } from './marks'
 import { registerRestart, startRestart } from './restart'
@@ -13,11 +14,13 @@ export const register: Register = (on, options) => {
   registerCompaction(on, options)
   registerSideSessions(on, options)
   registerRestart(on, options)
+  registerHandoff(on)
 
   on('session.start', async ($, e, next) => {
     await startCompaction($)
     await startSideSessions($)
     await startRestart($)
+    await startHandoff($)
     helloHub($)
     return next(e)
   })
@@ -45,6 +48,7 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || e.reason !== 'answer') return done
     await afterTurn($)
     await afterReportTurn($).catch(() => undefined)
+    await afterHandoffTurn($).catch(() => undefined)
     return done
   })
 }

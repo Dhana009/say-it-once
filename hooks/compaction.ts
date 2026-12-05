@@ -47,6 +47,8 @@ let hasChased = false
 // Tool calls made after the handoff was found: work the handoff does not cover.
 let stepsSinceReady = 0
 let handoff = ''
+// The handoff skill, the one home of what a handoff holds (skills/write-handoff/SKILL.md).
+let skill = 'skills/write-handoff/SKILL.md'
 let isCompacting = false
 // Set while a compaction this mod queued through the command is still to arrive.
 let isOwnPending = false
@@ -77,6 +79,7 @@ async function fill($: EngineInterface) {
 async function locate($: EngineInterface) {
   const session = await $.session.id().catch(() => 'session')
   handoff = `${await folder($)}/${session}.md`
+  skill = `${$.plugin.root}/skills/write-handoff/SKILL.md`
 }
 
 async function isWritten($: EngineInterface) {
@@ -88,21 +91,13 @@ async function isWritten($: EngineInterface) {
 const fullness = (percent: number, tokens: number, of: number) =>
   `This session's context window is ${percent}% full (${tokens.toLocaleString('en-US')} of ${of.toLocaleString('en-US')} tokens) and will be compacted soon.`
 
-// What the handoff holds and how to finish it: KHA's six parts plus part 7 (design.md, "The handoff").
+// Where the handoff goes and how to finish it; what it holds is the handoff skill's (decision 0010).
 const outline = () =>
   [
     `  ${handoff}`,
     'Replace any earlier one. Create the folder if it is missing.',
     '',
-    'Write it for a reader who has none of this conversation:',
-    '1. Goal: the end state, who asked for it, and any reply you still owe (agent id, responseId).',
-    '2. State now: what is done and verified, what is half-done, and the exact step you paused at.',
-    '3. In play: files, branch or worktree, uncommitted changes, PRs, tickets, artifacts, with paths.',
-    '4. Tried and ruled out: each approach that failed, and why.',
-    '5. Next steps: ordered and concrete, with paths and commands, so step 1 can start at once.',
-    '6. Must survive: instructions and constraints from the user or orchestrator, things not to do, steps only the owner may take, waits or timers in progress.',
-    '7. Agreed with the user: each decision the user made in this session, quoted in their own words, with what it settled.',
-    'Point to what git or a file already records rather than copying it.',
+    `Write it by say-it-once's handoff skill: read ${skill} in full first and follow its parts and rules, for a reader who has none of this conversation. Save it at the path above.`,
     '',
     isAuto
       ? 'When it is written, end your turn with the single line "Handoff written." Do not continue the task and do not message anyone about this pause: the session is compacted automatically and you are told to resume straight after.'

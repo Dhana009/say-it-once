@@ -40,7 +40,7 @@ test('at 50% the agent is told the fill, the path, the outline and that it picks
   expect(note).toMatch(/\/h\/\.claude\/say-it-once\/sess-1\.md/)
   expect(note).toMatch(/safe point/)
   expect(note).toMatch(/65%/)
-  expect(note).toMatch(/Agreed with the user/)
+  expect(note).toMatch(/skills\/write-handoff\/SKILL\.md/)
   expect(note).not.toMatch(/hard stop/i)
 })
 
@@ -52,7 +52,7 @@ test('between 50% and 65% one short notice per 5% step, none in between (harm: a
   expect(await at($, s, 53)).toBeUndefined()
   const n55 = await at($, s, 55)
   expect(n55).toMatch(/55% full/)
-  expect(n55).not.toMatch(/Agreed with the user/)
+  expect(n55).not.toMatch(/skills\/write-handoff\/SKILL\.md/)
   expect(await at($, s, 57)).toBeUndefined()
   expect(await at($, s, 60)).toMatch(/60% full/)
 })
@@ -75,7 +75,7 @@ test('at 70% the hard stop asks for the handoff now, once (harm: Claude Code com
   const n70 = await at($, s, 70)
   expect(n70).toMatch(/70% full/)
   expect(n70).toMatch(/hard stop/i)
-  expect(n70).toMatch(/Agreed with the user/)
+  expect(n70).toMatch(/skills\/write-handoff\/SKILL\.md/)
   expect(await at($, s, 72)).toBeUndefined()
 })
 
@@ -825,7 +825,7 @@ test('a chat emptied by a compaction the mod did not see starts the range again,
   expect(compactions).toHaveLength(0)
   s.tokens = 500_000
   const again = await $.tool.call({ tool: 'Bash', command: 'ls' })
-  expect(again.context?.[0]).toMatch(/Agreed with the user/)
+  expect(again.context?.[0]).toMatch(/skills\/write-handoff\/SKILL\.md/)
 })
 
 test('a /clear starts the range again (harm: steps skipped after /clear)', async ($, on) => {
@@ -837,7 +837,7 @@ test('a /clear starts the range again (harm: steps skipped after /clear)', async
   await at($, s, 50)
   await at($, s, 60)
   await $.session.end({ reason: 'clear', sessionId: 'sess-1' } as any)
-  expect(await at($, s, 50)).toMatch(/Agreed with the user/)
+  expect(await at($, s, 50)).toMatch(/skills\/write-handoff\/SKILL\.md/)
 })
 
 test('a /clear leaves the "cleared" mark for the mods check (harm: a false "mod did not load" after /clear)', async ($, on) => {

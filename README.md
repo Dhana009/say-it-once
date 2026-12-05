@@ -44,6 +44,17 @@ When a side session is done, you choose: close it, and nothing goes back; or typ
 short report for the session it came from: each question you asked (in your words), how it was answered, and each
 decision you made, quoted. That session reads it with your next message there, once.
 
+## Starting fresh with a handoff
+
+When a chat has grown long, type `/handoff` (or `/handoff <what the next session should focus on>`). Claude shows you
+the whole draft of what it will hand over, part by part, with numbered questions about what it is unsure of, and
+changes it until you say it is right. Only then it writes the file, at
+`~/.claude/say-it-once/handoffs/<date-time>-<session name>.md`, and shows you one line to paste into a new session:
+that session reads it, tells you in three lines what it understood, and waits for your okay.
+
+What goes in a handoff is in [skills/write-handoff/SKILL.md](skills/write-handoff/SKILL.md); the handoff before a
+compaction follows the same skill.
+
 ## Restarting
 
 `/restart` closes this session and opens the same chat again: no session id to look up. In Orca it comes back in a new

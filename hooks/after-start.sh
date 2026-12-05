@@ -24,7 +24,7 @@ show() {
     cat "$1"
     echo
   else
-    printf '%s is long: read it in full.\n' "$1"
+    printf '%s is long (%s characters, over %s): read it in full, and tell the user once that it is no longer handed over whole and could be trimmed.\n' "$1" "$(wc -c < "$1" | tr -d ' ')" "$cap"
   fi
 }
 
@@ -36,7 +36,7 @@ if [ -n "$lists" ]; then
   echo "$lists"
   echo
 fi
-[ -n "$cwd" ] && echo "When the user agrees a rule that must hold after every compaction, add it as one line to $cwd/.claude/always-load.md (create the file if it is missing)."
+[ -n "$cwd" ] && echo "Add a line to $cwd/.claude/always-load.md only when the user asks for a rule to be kept always (\"keep this always\", \"add it to always-load\"); never on your own. Keep the file under $cap characters, so it is handed over whole; point to longer rules in other files."
 
 if [ "$source" = compact ] && [ -n "$session" ]; then
   handoff="$home/$session.md"

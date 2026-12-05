@@ -122,6 +122,8 @@ one is set, as KHA measures it. With Claude Code's defaults, 70% comes before it
 | `hooks/note-title.sh` | plain hook: saves the session's name |
 | `hooks/side-sessions.ts` | part B: brief, names, report back, inbox |
 | `hooks/restart.ts` | `/restart`: resume this chat in a new window once this one closes (decision 0006) |
+| `hooks/handoff.ts` | `/handoff`: ask for a handoff by the skill, then give its path and the line to paste (decision 0010) |
+| `skills/write-handoff/SKILL.md` | what a handoff holds and how it is talked through: the one home of the format |
 | `hooks/hub.ts` | the link to plugboard's hub: hello, and notices to it (decision 0009) |
 | `hooks/terminal.ts` | opens a new terminal with a command (an Orca tab in Orca, else Terminal or iTerm), carrying how this Claude is set up |
 | `hooks/mod-check.sh` | the mods check: tells the person when the mod did not load |

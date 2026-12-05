@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `/handoff [focus]`: talks the draft through with you, then writes a dated handoff for a fresh session and shows the
+  line to paste (decision 0010). What a handoff holds now lives in the plugin's own skill `skills/write-handoff/SKILL.md`,
+  used before compaction too: decisions tagged, state with how it was checked, what to watch out for, a read-back.
+  The always-load list is added to only when you ask. 0.6.0.
 - Plugs into plugboard's hub (decision 0009): hello with the version, so the settings show on `/hub`; a failed
   compaction, a report sent or not written and a stuck `/restart` also reach the hub. The README names Claude Code's own
   `/autocompact`, `/btw`, `/fork`, `/rename` and `/resume`. 0.5.0.
