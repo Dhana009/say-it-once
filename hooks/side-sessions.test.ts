@@ -73,11 +73,22 @@ test('/side with no topic says how to use it (harm: an unnamed side session)', a
   expect(done.text).toMatch(/\/side <topic>/)
 })
 
-test('/side in a session with no name asks for one first (harm: sessions nobody can tell apart)', async ($, on) => {
+test('/side in a session with no name names it from the first message and goes on (harm: being stopped to /rename first)', async ($, on) => {
   const w = world(on)
   const done = await side($, 'thresholds')
-  expect(done.text).toMatch(/\/rename/)
-  expect(w.runs).toHaveLength(0)
+  expect(done.text).toMatch(/now "question 1"/)
+  expect(done.text).toMatch(/question 1 › 1 thresholds/)
+  expect(w.runs).toHaveLength(1)
+  expect(JSON.parse(w.written['/h/.claude/say-it-once/sessions/root-1234567.json'] ?? '{}').name).toBe('question 1')
+})
+
+test('/side sees a /rename made just before it, from the transcript (harm: restarting the session to use a new name)', async ($, on) => {
+  const w = world(on, { files: { '/t/root.jsonl': '{"type":"custom-title","customTitle":"old","sessionId":"x"}\n{"type":"custom-title","customTitle":"plan \\"b\\"","sessionId":"x"}\n' } })
+  await named($, 'stale')
+  const done = await side($, 'thresholds')
+  expect(done.text).toMatch(/plan "b" › 1 thresholds/)
+  expect(done.text).not.toMatch(/no name/)
+  expect(w.runs).toHaveLength(1)
 })
 
 test('/side opens a Terminal window running claude -n "<root> › 1 <topic>" with the brief (harm: explaining again)', async ($, on) => {

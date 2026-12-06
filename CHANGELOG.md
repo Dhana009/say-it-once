@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `/side` no longer stops to ask for a `/rename`: a session with no name is named from the first words of its first
+  message, and that becomes its title. A `/rename` made just before `/side` is seen at once, with no restart. 0.6.1.
 - `/handoff [focus]`: talks the draft through with you, then writes a dated handoff for a fresh session and shows the
   line to paste (decision 0010). What a handoff holds now lives in the plugin's own skill `skills/write-handoff/SKILL.md`,
   used before compaction too: decisions tagged, state with how it was checked, what to watch out for, a read-back.

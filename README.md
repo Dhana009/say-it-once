@@ -30,7 +30,7 @@ with the last 10 exchanges word for word and the path to the whole chat, so you 
 touched. Side sessions are named for their place in the tree, so you can tell them apart everywhere:
 
 ```
-plugin                      ← this session (name it with /rename first)
+plugin                      ← this session (its /rename name, or a default from its first message)
 plugin › 1 thresholds       ← /side thresholds
 plugin › 2 naming           ← /side naming
 plugin › 1 thresholds › 1 numbers

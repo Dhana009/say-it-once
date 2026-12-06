@@ -106,6 +106,28 @@ async function readTitle($: EngineInterface, id: string) {
   return typeof text === 'string' ? text.trim() : ''
 }
 
+// The latest /rename, read from the transcript itself, where Claude Code writes it at once as a "custom-title" row.
+// note-title.sh only sees a new name at the next message, so a /rename just before /side would be missed.
+export function renamedIn(transcript: string) {
+  let name = ''
+  for (const match of transcript.matchAll(/"type":"custom-title","customTitle":"((?:[^"\\]|\\.)*)"/g)) {
+    try {
+      name = JSON.parse(`"${match[1]}"`) as string
+    } catch {
+      // A row cut short: keep the last good one.
+    }
+  }
+  return name.trim()
+}
+
+// A name for a session nobody named: the first words of the person's first message, else the folder it runs in.
+export function defaultName(messages: readonly SessionMessage[], cwd: string) {
+  const first = messages.find(isPerson)?.text ?? ''
+  const words = first.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(w => w !== '').slice(0, 5).join(' ')
+  const name = words.length > 40 ? words.slice(0, 40).trim() : words
+  return name !== '' ? name : (cwd.split('/').filter(p => p !== '').at(-1) ?? 'session')
+}
+
 const reportAsk = (me: string, root: string, path: string) =>
   [
     `[say-it-once] The user asked to report back to "${root}", the session this side session came from. Write the report at exactly this path, creating the folder if it is missing:`,
@@ -207,29 +229,32 @@ export const registerSideSessions = (on: On, options: Options) => {
     if (topic === '') return { text: 'Give the side session a topic: /side <topic>' }
     const id = await $.session.id()
     const me = await readRecord($, id)
-    const title = await readTitle($, id)
-    const root = title !== '' ? title : (me.name ?? '')
-    if (root === '') return { text: 'Name this session first with /rename <name>, then run /side again: side sessions are named after it.' }
-    const n = (me.opened ?? 0) + 1
-    const child = `${root} › ${n} ${topic}`
     const messages = await $.session.messages().catch(() => [] as SessionMessage[])
     const { transcriptPath } = await $.session.info()
+    const cwd = await $.session.cwd()
+    // The name, newest first: a /rename in the transcript, the one note-title.sh saved, the one kept here, else a default.
+    const transcript = transcriptPath === '' ? '' : await $.fs.read(transcriptPath).catch(() => '')
+    const title = (typeof transcript === 'string' ? renamedIn(transcript) : '') || (await readTitle($, id)) || (me.name ?? '')
+    const root = title !== '' ? title : defaultName(messages, cwd)
+    const isDefault = title === ''
+    const n = (me.opened ?? 0) + 1
+    const child = `${root} › ${n} ${topic}`
     const path = `${await folder($)}/briefs/${id.slice(0, 8)}-${n}.md`
     const handoffPath = `${await folder($)}/${id}.md`
     const lastHandoff = (await $.fs.stat(handoffPath).catch(() => undefined))?.kind === 'file' ? handoffPath : ''
     await $.fs.write(path, brief(root, child, transcriptPath, messages, lastHandoff))
     await writeRecord($, id, { ...me, name: root, opened: n })
-    const cwd = await $.session.cwd()
     const opened = await openTerminal($, {
       cwd,
       env: { ...(await carriedEnv($)), SAY_IT_ONCE_PARENT: id, SAY_IT_ONCE_NAME: child },
       title: child,
       argv: ['claude', '-n', child, ...mode, `Read your side-session brief at ${path} in full, then say in one line that you are ready and wait for the user.`],
     })
+    const named = isDefault ? `This session had no name, so it is now "${root}" (/rename to change it). ` : ''
     return {
       text: opened.isOpened
-        ? `Opened "${child}" in a new ${opened.place}. This session is untouched.`
-        : `Run this in a new terminal to open "${child}":\n${opened.command}`,
+        ? `${named}Opened "${child}" in a new ${opened.place}. This session is untouched.`
+        : `${named}Run this in a new terminal to open "${child}":\n${opened.command}`,
     }
   })
 }

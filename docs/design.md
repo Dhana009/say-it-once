@@ -85,8 +85,10 @@ KHA's six parts, plus one: **7. Agreed with the user**: each decision, in the us
 
 ## Names (B2)
 
-`<root name> › <n> <topic>`. The root's name is the session title (`/rename`); a session with none is asked for one
-the first time it opens a side session. A side session can open its own side sessions: `… › 1 thresholds › 1 numbers`.
+`<root name> › <n> <topic>`. The root's name is the session title (`/rename`), read from the transcript at `/side`, so a
+rename just made counts with no restart. A session with none is named by default from the first words of its first
+message (else its folder), told so once, and that name becomes its Claude Code title at the next message (the user, 2026-12-06:
+"by default, if there is no rename… you rename it and you give it a name by default"). A side session can open its own side sessions: `… › 1 thresholds › 1 numbers`.
 
 ## Settings (the plugin's own options)
 
